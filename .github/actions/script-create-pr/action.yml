@@ -67,5 +67,3 @@ runs:
         labels: |
           formula-update
           automated
-        assignees: ${{ github.actor }}
-        reviewers: ${{ github.actor }}

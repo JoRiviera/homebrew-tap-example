@@ -45,10 +45,7 @@ runs:
           exit 1
         fi
         
-        # Create backup
-        cp "Formula/$formula_file" "Formula/${formula_file}.backup"
-        
-        # Update tag
+        # Update tag (sed -i.bak writes a transient *.bak backup, removed below)
         sed -i.bak "s|tag:\s*\"[^\"]*\"|tag:      \"$tag\"|g" "Formula/$formula_file"
         
         # Update revision
