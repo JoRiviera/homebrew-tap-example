@@ -18,7 +18,7 @@ This document provides comprehensive documentation for the example repository te
 
 ## Overview
 
-This repository template demonstrates a complete CI/CD pipeline for script releases and Homebrew formula updates, based on the patterns from the platform-shared repository. It includes:
+This repository template demonstrates a complete CI/CD pipeline for script releases and Homebrew formula updates. It includes:
 
 - **Two example scripts** with their own Homebrew formulas
 - **Reusable GitHub Actions** for modular workflow components
@@ -63,31 +63,31 @@ Review and Merge
 ### File Structure
 
 ```
-example-repo/
+homebrew-tap-example/
 ├── .github/
-│   ├── actions/                    # Reusable GitHub Actions
-│   │   ├── script-detection/       # Detect changed scripts
-│   │   ├── script-version-management/ # Version calculation
-│   │   ├── script-tag-management/  # Git tag creation
-│   │   ├── script-repository-dispatch/ # Trigger workflows
-│   │   ├── script-formula-update/  # Update formulas
-│   │   ├── script-create-pr/       # Create pull requests
-│   │   ├── script-release/         # Complete release workflow
-│   │   └── README.md              # Actions documentation
-│   └── workflows/                  # GitHub Workflows
-│       ├── script-foo-release.yml # Foo script release
-│       ├── script-bar-release.yml # Bar script release
-│       ├── bump-formula-on-tag.yml # Formula update
-│       └── README.md              # Workflows documentation
-├── scripts/                        # Shell scripts
-│   ├── foo.sh                     # Example foo script
-│   └── bar.sh                     # Example bar script
-├── Formula/                        # Homebrew formulas
-│   ├── foo.rb                     # Foo formula
-│   ├── bar.rb                     # Bar formula
-│   └── README.md                  # Formulas documentation
-├── README.md                      # Main documentation
-└── DOCUMENTATION.md               # This file
+│   ├── actions/                        # 5 reusable composite actions
+│   │   ├── script-version-management/  # Version calculation
+│   │   ├── script-tag-management/      # Git tag creation
+│   │   ├── script-repository-dispatch/ # Trigger per-script bump workflow
+│   │   ├── script-formula-update/      # Update formulas (GNU sed)
+│   │   ├── script-create-pr/           # Create pull requests
+│   │   └── README.md                   # Actions documentation
+│   └── workflows/                      # 4 workflows (one release + one bump per script)
+│       ├── script-foo-release.yml      # Foo release: tag + foo-bump dispatch
+│       ├── script-bar-release.yml      # Bar release: tag + bar-bump dispatch
+│       ├── script-foo-formula-bump.yml # Foo formula bump (foo-bump / scripts/foo/*)
+│       ├── script-bar-formula-bump.yml # Bar formula bump (bar-bump / scripts/bar/*)
+│       └── README.md                   # Workflows documentation
+├── scripts/                            # Shell scripts
+│   ├── foo.sh                          # Example foo script
+│   └── bar.sh                          # Example bar script
+├── Formula/                            # Homebrew formulas
+│   ├── foo.rb                          # Foo formula
+│   ├── bar.rb                          # Bar formula
+│   └── README.md                       # Formulas documentation
+├── README.md                           # Main documentation (start here)
+├── LEARNING_GUIDE.md                   # Step-by-step tutorial
+└── DOCUMENTATION.md                    # This reference appendix
 ```
 
 ## Scripts
@@ -154,11 +154,11 @@ example-repo/
 ```ruby
 class Foo < Formula
   desc "Example foo script - prints 'bar' when input is 'foo', otherwise 'blah'"
-  homepage "https://github.com/example/example-repo"
-  url "git@github.com:example/example-repo.git",
+  homepage "https://github.com/JoRiviera/homebrew-tap-example"
+  url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
       tag:      "scripts/foo/0.1.0",
-      revision: "0000000000000000000000000000000000000000"
+      revision: "0441587160623b17827f5711033c3951e0ae11ff"
   version "0.1.0"
 
   def install
@@ -188,11 +188,11 @@ end
 ```ruby
 class Bar < Formula
   desc "Example bar script - prints 'foo' when input is 'bar', otherwise 'blah'"
-  homepage "https://github.com/example/example-repo"
-  url "git@github.com:example/example-repo.git",
+  homepage "https://github.com/JoRiviera/homebrew-tap-example"
+  url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
       tag:      "scripts/bar/0.1.0",
-      revision: "0000000000000000000000000000000000000000"
+      revision: "0441587160623b17827f5711033c3951e0ae11ff"
   version "0.1.0"
 
   def install
@@ -210,23 +210,7 @@ end
 
 ## Reusable Actions
 
-### script-detection
-
-**Purpose**: Convention-based script detection
-
-**Inputs**:
-- `script_name`: Specific script name (optional)
-- `event_name`: GitHub event name
-
-**Outputs**:
-- `scripts`: JSON array of detected scripts
-- `script_info`: JSON object with script information
-
-**Features**:
-- Auto-detects changed scripts from git diff
-- Validates corresponding formula files exist
-- Supports manual script specification
-- Follows convention: `scripts/script-name.sh` → `Formula/script-name.rb`
+There are **5** composite actions. Each release workflow uses `script-version-management` → `script-tag-management` → `script-repository-dispatch`; each formula-bump workflow uses `script-formula-update` → `script-create-pr`.
 
 ### script-version-management
 
@@ -329,30 +313,10 @@ end
 - `pr_url`: Pull request URL
 
 **Features**:
-- Uses `peter-evans/create-pull-request@v5`
-- Creates descriptive PR titles and bodies
-- Auto-deletes branches after merge
-- Handles branch protection requirements
-
-### script-release
-
-**Purpose**: Complete script release workflow
-
-**Inputs**:
-- `script_name`: Specific script name (optional)
-- `version_bump`: Version bump type (patch/minor/major)
-- `event_name`: GitHub event name
-- `token`: GitHub token
-
-**Outputs**:
-- `scripts_processed`: JSON array of processed scripts
-- `tags_created`: JSON array of created tags
-
-**Features**:
-- Combines all release steps into a single action
-- Processes scripts with full automation
-- Provides comprehensive logging
-- Handles both automatic and manual dispatch
+- Wraps `peter-evans/create-pull-request`, pinned to a commit SHA (v8)
+- `sign-commits: true` for verified commits
+- Deterministic branch `bump-formula-<binary>-<version>` — duplicate runs collapse into one PR
+- Creates descriptive PR titles and bodies; auto-deletes the branch after merge
 
 ## Workflows
 
@@ -385,25 +349,29 @@ end
 1. Checkout repository
 2. Calculate version
 3. Create and push tag
-4. Trigger formula update
+4. Fire per-script `repository_dispatch` (`foo-bump` / `bar-bump`)
 5. Generate summary
 
-### Formula Update Workflow
+### Formula Bump Workflows
 
-#### bump-formula-on-tag.yml
+Each script has its own bump workflow — there is no shared bump workflow.
 
-**Purpose**: Update formulas when scripts are released
+#### script-foo-formula-bump.yml / script-bar-formula-bump.yml
 
-**Triggers**:
-- Repository dispatch events
-- Tag pushes for `scripts/foo/*` and `scripts/bar/*`
+**Purpose**: Update the matching formula when its script is released
+
+**Triggers** (each workflow subscribes only to its own):
+- `repository_dispatch` of its own type (`foo-bump` / `bar-bump`)
+- Push of its own tag glob (`scripts/foo/*` / `scripts/bar/*`) — fallback path
+- `workflow_dispatch`
+
+**Concurrency**: guarded (`group: formula-bump-foo` / `formula-bump-bar`, `cancel-in-progress: false`) so overlapping releases of the same script serialize.
 
 **Steps**:
-1. Checkout repository
-2. Extract tag information
+1. Checkout repository (full)
+2. Resolve version info (fixed per-script identity; from dispatch payload or the pushed tag)
 3. Update formula
-4. Create pull request
-5. Generate summary
+4. Create pull request (deterministic branch dedupes duplicate runs)
 
 ## Usage Examples
 
@@ -431,10 +399,11 @@ end
 ### Installing via Homebrew
 
 ```bash
-# Add the tap (when this becomes a real repository)
-brew tap example/example-repo git@github.com:example/example-repo.git
+# Add the tap (Homebrew strips the leading "homebrew-" from the repo name)
+brew tap joriviera/tap-example https://github.com/JoRiviera/homebrew-tap-example.git
 
-# Install the scripts
+# Install the scripts (tap-qualified, or bare once the tap is added)
+brew install joriviera/tap-example/foo
 brew install foo
 brew install bar
 
@@ -446,21 +415,14 @@ bar bar    # Output: foo
 ### Using Reusable Actions
 
 ```yaml
-# Simple script release
-- uses: ./.github/actions/script-release
-  with:
-    script_name: "foo.sh"
-    version_bump: "patch"
-    event_name: ${{ github.event_name }}
-
-# Manual version management
+# Version management (used by the release workflows)
 - uses: ./.github/actions/script-version-management
   with:
     formula_file: "foo.rb"
     version_bump: "minor"
     prefix: "scripts/foo"
 
-# Formula update
+# Formula update (used by the bump workflows)
 - uses: ./.github/actions/script-formula-update
   with:
     formula_file: "foo.rb"
@@ -475,9 +437,9 @@ bar bar    # Output: foo
 
 1. **Create Script**: Add script to `scripts/` directory
 2. **Create Formula**: Add formula to `Formula/` directory
-3. **Create Workflow**: Copy existing workflow and modify
-4. **Update Formula Workflow**: Add new tag pattern
-5. **Test**: Test the complete workflow
+3. **Create Release Workflow**: Copy an existing `script-*-release.yml`, update the names/`paths`/`prefix`/`event_type`
+4. **Create Formula-Bump Workflow**: Copy an existing `script-*-formula-bump.yml`, update the dispatch `types`, tag glob, fixed identity, and `concurrency.group`
+5. **Test**: Test the complete pipeline
 
 ### Modifying Existing Scripts
 
@@ -529,14 +491,14 @@ gh run view <run-id> --log
 
 ### Debugging Actions
 
-```bash
-# Test script detection
-cd .github/actions/script-detection
-bash action.yml
+A composite `action.yml` is workflow YAML, not a shell script — you cannot run it with `bash action.yml`. Instead:
 
-# Test version management
-cd .github/actions/script-version-management
-bash action.yml
+```bash
+# Option A: run the workflow locally with `act` (https://github.com/nektos/act)
+act push
+
+# Option B: add debug echo's to the action's run: block, push, and read the
+# step output in the GitHub Actions run logs.
 
 # Check action syntax
 yamllint .github/actions/*/action.yml
@@ -624,10 +586,3 @@ yamllint .github/actions/*/action.yml
 2. **Describe Use Case**: Explain why the feature is needed
 3. **Provide Examples**: Show how the feature would be used
 4. **Consider Impact**: Think about the impact on existing users
-
----
-
-**Based on**: [platform-shared](https://github.com/Leakmited/platform-shared) repository patterns  
-**Last Updated**: $(date)  
-**Version**: 1.0.0  
-**Maintainer**: Example Repository Team

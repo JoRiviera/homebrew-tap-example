@@ -1,10 +1,10 @@
 class Bar < Formula
   desc "Example bar script - prints 'foo' when input is 'bar', otherwise 'blah'"
-  homepage "https://github.com/example/example-repo"
-  url "git@github.com:example/example-repo.git",
+  homepage "https://github.com/JoRiviera/homebrew-tap-example"
+  url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
       tag:      "scripts/bar/0.1.0",
-      revision: "0000000000000000000000000000000000000000"
+      revision: "0441587160623b17827f5711033c3951e0ae11ff"
   version "0.1.0"
 
   def install

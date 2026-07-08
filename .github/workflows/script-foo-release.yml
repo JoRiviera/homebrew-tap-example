@@ -29,7 +29,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # GitHub suppresses workflow runs triggered by events created with the
+          # default GITHUB_TOKEN (anti-recursion): the repository_dispatch this
+          # job sends below will NOT auto-fire the downstream foo-bump workflow.
+          # To make the bump auto-fire, replace with a repo-scoped PAT stored as
+          # secrets.RELEASE_PAT. (The bump workflow's tag-push trigger is the
+          # fallback that runs regardless.)
           token: ${{ secrets.GITHUB_TOKEN }}
+          # token: ${{ secrets.RELEASE_PAT }}
 
       - name: Get current version and calculate next
         id: version
@@ -52,7 +59,8 @@ jobs:
         if: steps.tag.outputs.tag_created == 'true'
         uses: ./.github/actions/script-repository-dispatch
         with:
-          event_type: "bump-formula"
+          # Per-script event_type so only the foo bump workflow reacts.
+          event_type: "foo-bump"
           tag: ${{ steps.version.outputs.next_tag }}
           version: ${{ steps.version.outputs.next_version }}
           commit: ${{ github.sha }}
@@ -63,13 +71,16 @@ jobs:
 
       - name: Release Summary
         if: steps.tag.outputs.tag_created == 'true'
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.next_version }}
+          NEXT_TAG: ${{ steps.version.outputs.next_tag }}
         run: |
-          echo "## 🎉 Foo Script Release Complete" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Script:** foo.sh" >> $GITHUB_STEP_SUMMARY
-          echo "**Version:** ${{ steps.version.outputs.next_version }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Tag:** ${{ steps.version.outputs.next_tag }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Formula:** foo.rb" >> $GITHUB_STEP_SUMMARY
-          echo "**Binary:** foo" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "The formula will be updated automatically via the bump-formula workflow." >> $GITHUB_STEP_SUMMARY
+          echo "## 🎉 Foo Script Release Complete" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Script:** foo.sh" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Version:** $NEXT_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Tag:** $NEXT_TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Formula:** foo.rb" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Binary:** foo" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "The formula will be updated automatically via the foo formula bump workflow." >> "$GITHUB_STEP_SUMMARY"

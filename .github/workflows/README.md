@@ -4,11 +4,14 @@ This directory contains GitHub Actions workflows that implement the complete CI/
 
 ## Workflow Overview
 
+There are **4 workflows**, split per script: one release workflow and one formula-bump workflow for each of `foo` and `bar`.
+
 | Workflow | Purpose | Triggers | Actions Used |
 |----------|---------|----------|--------------|
 | `script-foo-release.yml` | Release foo script | Push to `scripts/foo.sh`, manual dispatch | `script-version-management`, `script-tag-management`, `script-repository-dispatch` |
 | `script-bar-release.yml` | Release bar script | Push to `scripts/bar.sh`, manual dispatch | `script-version-management`, `script-tag-management`, `script-repository-dispatch` |
-| `bump-formula-on-tag.yml` | Update formulas | Repository dispatch, tag push | `script-formula-update`, `script-create-pr` |
+| `script-foo-formula-bump.yml` | Update foo formula | `repository_dispatch` type `foo-bump`, push of `scripts/foo/*` tag, manual dispatch | `script-formula-update`, `script-create-pr` |
+| `script-bar-formula-bump.yml` | Update bar formula | `repository_dispatch` type `bar-bump`, push of `scripts/bar/*` tag, manual dispatch | `script-formula-update`, `script-create-pr` |
 
 ## Workflow Details
 
@@ -17,34 +20,37 @@ This directory contains GitHub Actions workflows that implement the complete CI/
 Both `script-foo-release.yml` and `script-bar-release.yml` follow the same pattern:
 
 #### Triggers
-- **Push**: When script files are modified
+- **Push**: When the matching script file is modified
 - **Manual Dispatch**: With version bump options
 
 #### Steps
-1. **Checkout**: Full repository checkout with history
-2. **Version Management**: Calculate current and next versions
-3. **Tag Management**: Create and push Git tags
-4. **Repository Dispatch**: Trigger formula update workflow
-5. **Summary**: Generate release summary
+1. **Checkout (full)**: Full history, needed for version calculation
+2. **Version Management**: Read current version from the formula, calculate the next
+3. **Tag Management**: Create and push a `scripts/<name>/<semver>` Git tag
+4. **Repository Dispatch**: Fire a `repository_dispatch` with a **script-specific** `event_type` (`foo-bump` / `bar-bump`)
+5. **Summary**: Write a release summary to the job step summary
 
 #### Permissions
 - `contents: write` - For creating tags and pushing changes
 - `pull-requests: write` - For creating pull requests
 
-### Formula Update Workflow
+### Formula Bump Workflows
 
-`bump-formula-on-tag.yml` handles formula updates:
+`script-foo-formula-bump.yml` and `script-bar-formula-bump.yml` each own a single script. Each one:
 
 #### Triggers
-- **Repository Dispatch**: From script release workflows
-- **Tag Push**: Direct tag pushes for `scripts/foo/*` and `scripts/bar/*`
+- **Repository Dispatch**: only its own type (`foo-bump` for foo, `bar-bump` for bar)
+- **Tag Push**: only its own glob (`scripts/foo/*` for foo, `scripts/bar/*` for bar) — the fallback path
+- **Manual Dispatch**: `workflow_dispatch`
+
+#### Concurrency
+Each bump workflow has a `concurrency` guard (`group: formula-bump-foo` / `formula-bump-bar`, `cancel-in-progress: false`) so overlapping releases of the same script can't race on the formula file or PR branch.
 
 #### Steps
-1. **Checkout**: Full repository checkout
-2. **Tag Information**: Extract version info from tag or dispatch
-3. **Formula Update**: Update Homebrew formula
-4. **Pull Request**: Create PR for formula changes
-5. **Summary**: Generate update summary
+1. **Checkout (full)**: Full history
+2. **Resolve version info**: Fixed per-script identity (`foo.sh`/`foo.rb`/`foo`); take tag/version/commit from the dispatch payload, or derive them from the pushed tag on the fallback path
+3. **Update formula**: `script-formula-update`
+4. **Create Pull Request**: `script-create-pr` — deterministic branch `bump-formula-<binary>-<version>` dedupes duplicate runs into a single PR
 
 ## Workflow Patterns
 
@@ -94,7 +100,7 @@ jobs:
         if: steps.tag.outputs.tag_created == 'true'
         uses: ./.github/actions/script-repository-dispatch
         with:
-          event_type: "bump-formula"
+          event_type: "script-name-bump"   # per-script type; only that bump workflow reacts
           tag: ${{ steps.version.outputs.next_tag }}
           version: ${{ steps.version.outputs.next_version }}
           commit: ${{ github.sha }}
@@ -104,60 +110,67 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-### Formula Update Pattern
+### Formula Bump Pattern (one per script)
 
 ```yaml
-name: Bump Formula on Tag
+name: Script-name Formula Bump
 on:
   repository_dispatch:
-    types: [bump-formula]
+    types: [script-name-bump]        # only this script's type
   push:
-    tags: ['scripts/script-name/*']
+    tags: ['scripts/script-name/*']  # only this script's tag glob (fallback)
+  workflow_dispatch: {}
+
+# Serialize bumps for this script; don't cancel in-progress runs.
+concurrency:
+  group: formula-bump-script-name
+  cancel-in-progress: false
 
 jobs:
-  bump-formula:
+  bump:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout (full)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
-      
-      - name: Extract Tag Information
-        id: tag_info
+
+      - name: Resolve version info
+        id: info
         shell: bash
         run: |
-          # Extract version info from tag or dispatch
-          # Set outputs for downstream steps
-      
-      - name: Update Formula
+          # Fixed per-script identity (script-name.sh / .rb / binary).
+          # On repository_dispatch, read tag/version/commit from client_payload;
+          # on the tag-push fallback, derive version from scripts/script-name/<version>.
+
+      - name: Update formula
         uses: ./.github/actions/script-formula-update
         with:
-          formula_file: ${{ steps.tag_info.outputs.formula_file }}
-          tag: ${{ steps.tag_info.outputs.tag }}
-          revision: ${{ steps.tag_info.outputs.commit }}
-          version: ${{ steps.tag_info.outputs.version }}
-      
+          formula_file: ${{ steps.info.outputs.formula_file }}
+          tag: ${{ steps.info.outputs.tag }}
+          revision: ${{ steps.info.outputs.commit }}
+          version: ${{ steps.info.outputs.version }}
+
       - name: Create Pull Request
         uses: ./.github/actions/script-create-pr
         with:
-          formula_file: ${{ steps.tag_info.outputs.formula_file }}
-          binary_name: ${{ steps.tag_info.outputs.binary_name }}
-          version: ${{ steps.tag_info.outputs.version }}
-          tag: ${{ steps.tag_info.outputs.tag }}
-          revision: ${{ steps.tag_info.outputs.commit }}
-          script_name: ${{ steps.tag_info.outputs.script_name }}
+          formula_file: ${{ steps.info.outputs.formula_file }}
+          binary_name: ${{ steps.info.outputs.binary_name }}
+          version: ${{ steps.info.outputs.version }}
+          tag: ${{ steps.info.outputs.tag }}
+          revision: ${{ steps.info.outputs.commit }}
+          script_name: ${{ steps.info.outputs.script_name }}
           event_name: ${{ github.event_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
 ## Workflow Features
 
-### Automatic Detection
-- Scripts are automatically detected when modified
-- Corresponding formulas are validated
-- Version bumps are calculated automatically
+### Path-Triggered Releases
+- A push to a script's `.sh` starts its release via the workflow's `paths` filter (no detection action)
+- The next version is read from the formula and bumped automatically
+- The formula-update step validates each field it rewrites
 
 ### Manual Control
 - Manual dispatch with version bump options
@@ -176,64 +189,25 @@ jobs:
 
 ## Adding New Scripts
 
-To add a new script workflow:
+Each script owns **two** workflows (a release and a formula-bump). To add a new script:
 
 1. **Create Script**: Add script to `scripts/` directory
 2. **Create Formula**: Add formula to `Formula/` directory
-3. **Create Workflow**: Copy existing workflow and modify:
-   - Change script name references
-   - Update formula file name
-   - Update binary name
-   - Update tag patterns
-4. **Update Formula Workflow**: Add new tag pattern to `bump-formula-on-tag.yml`
-5. **Test**: Test the complete workflow
+3. **Create Release Workflow** `script-baz-release.yml`: copy an existing release workflow and change the script/formula/binary names, the `paths` filter, the `prefix`, and the `event_type` (`baz-bump`)
+4. **Create Formula-Bump Workflow** `script-baz-formula-bump.yml`: copy an existing bump workflow and change the dispatch `types` (`baz-bump`), the tag glob (`scripts/baz/*`), the fixed identity (`baz.sh`/`baz.rb`/`baz`), and the `concurrency.group`
+5. **Test**: Test the complete pipeline
 
-### Example: Adding `baz.sh`
-
-1. Create `scripts/baz.sh`
-2. Create `Formula/baz.rb`
-3. Create `script-baz-release.yml`:
-   ```yaml
-   name: Baz Script Release
-   on:
-     push:
-       branches: [main]
-       paths: ['scripts/baz.sh']
-     workflow_dispatch:
-       inputs:
-         version_bump:
-           description: 'Version bump type'
-           required: true
-           default: 'patch'
-           type: choice
-           options: [patch, minor, major]
-   
-   jobs:
-     release:
-       runs-on: ubuntu-latest
-       steps:
-         # ... same pattern as foo/bar workflows
-         # Change references to baz
-   ```
-4. Update `bump-formula-on-tag.yml`:
-   ```yaml
-   on:
-     push:
-       tags:
-         - 'scripts/foo/*'
-         - 'scripts/bar/*'
-         - 'scripts/baz/*'  # Add this line
-   ```
+There is no shared bump workflow to edit — each script's tag glob and dispatch type live in its own dedicated bump workflow.
 
 ## Workflow Dependencies
 
-### Script Release → Formula Update
-- Script release creates tags
-- Tags trigger formula update workflow
-- Formula update creates pull requests
+### Script Release → Formula Bump
+- The release workflow creates a `scripts/<name>/<semver>` tag and fires a per-script `repository_dispatch`
+- The matching per-script bump workflow reacts (via its own dispatch type or, as a fallback, the tag push)
+- The bump workflow creates a pull request
 
-### Formula Update → Pull Request
-- Formula updates are submitted via PR
+### Formula Bump → Pull Request
+- Formula updates are submitted via PR on a deterministic `bump-formula-<binary>-<version>` branch (so duplicate runs collapse into one PR)
 - Allows review and testing
 - Maintains audit trail
 
@@ -245,9 +219,9 @@ To add a new script workflow:
 - Branch protection
 
 ### Token Usage
-- Uses `${{ secrets.GITHUB_TOKEN }}`
-- Proper token scoping
+- Uses the default `${{ secrets.GITHUB_TOKEN }}`
 - No hardcoded secrets
+- **Caveat:** GitHub deliberately does not let events created with `GITHUB_TOKEN` (tag push or `repository_dispatch`) trigger new workflow runs (anti-recursion). Out of the box the downstream bump won't auto-fire. To enable full end-to-end automation, store a repo-scoped PAT as `secrets.RELEASE_PAT` and swap the token at the commented `# token: ${{ secrets.RELEASE_PAT }}` points in the release and bump workflows. See the main README's "Making the pipeline auto-fire" section.
 
 ### Validation
 - Input validation

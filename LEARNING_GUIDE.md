@@ -29,8 +29,8 @@ Before starting, ensure you have:
 
 ```bash
 # Clone the repository
-git clone <this-repo>
-cd example-repo
+git clone https://github.com/JoRiviera/homebrew-tap-example.git
+cd homebrew-tap-example
 
 # Explore the structure
 tree -a
@@ -40,13 +40,14 @@ find . -type f -name "*.md" -o -name "*.yml" -o -name "*.rb" -o -name "*.sh" | s
 
 **What you'll see:**
 ```
-example-repo/
+homebrew-tap-example/
 ├── .github/
-│   ├── actions/          # 7 reusable actions
-│   └── workflows/        # 3 workflow files
+│   ├── actions/          # 5 reusable composite actions
+│   └── workflows/        # 4 workflows (release + formula-bump per script)
 ├── scripts/              # 2 example scripts
 ├── Formula/              # 2 Homebrew formulas
-└── README.md            # Main documentation
+├── README.md             # Main documentation
+└── LEARNING_GUIDE.md     # This guide
 ```
 
 **Learning Points:**
@@ -110,7 +111,7 @@ ruby -c Formula/bar.rb
 ls -la .github/actions/
 
 # Examine a simple action
-cat .github/actions/script-detection/action.yml
+cat .github/actions/script-tag-management/action.yml
 ```
 
 **Key Learning Points:**
@@ -167,15 +168,15 @@ cat .github/workflows/script-foo-release.yml
 
 ```bash
 # Look at different trigger patterns
-grep -A 5 "on:" .github/workflows/script-foo-release.yml
-grep -A 5 "on:" .github/workflows/bump-formula-on-tag.yml
+grep -A 8 "on:" .github/workflows/script-foo-release.yml
+grep -A 12 "on:" .github/workflows/script-foo-formula-bump.yml
 ```
 
 **Learning Points:**
 - `push` triggers on file changes
 - `workflow_dispatch` allows manual triggering
-- `repository_dispatch` enables workflow-to-workflow communication
-- Path filters limit when workflows run
+- `repository_dispatch` enables workflow-to-workflow communication — here each bump workflow subscribes to only its own per-script type (`foo-bump` / `bar-bump`)
+- Path filters and tag globs limit when workflows run
 
 #### Step 9: Study Step Composition
 
@@ -253,14 +254,13 @@ cat .github/actions/script-tag-management/action.yml | grep -A 10 "git tag"
 #### Step 13: Understand JSON Processing
 
 ```bash
-# Look at JSON generation in script-detection
-cat .github/actions/script-detection/action.yml | grep -A 10 "scripts_json"
+# Look at JSON generation in script-repository-dispatch
+cat .github/actions/script-repository-dispatch/action.yml | grep -A 10 "client_payload"
 ```
 
 **Learning Points:**
-- Manual JSON creation without jq
-- Array handling in bash
-- String manipulation for parsing
+- Manual JSON creation without jq (a here-doc builds the `client_payload`)
+- String interpolation for the payload fields
 - Output formatting for GitHub Actions
 
 #### Step 14: Understand API Integration
@@ -286,7 +286,7 @@ cat .github/actions/script-formula-update/action.yml | grep -A 5 "sed"
 **Learning Points:**
 - Regular expressions for pattern matching
 - Sed for text replacement
-- Cross-platform compatibility
+- These patterns rely on **GNU** `sed`/`grep` (validated on `ubuntu-latest`; use GNU coreutils locally on macOS/BSD)
 - Validation after updates
 
 ### Phase 6: Hands-On Practice (90 minutes)
@@ -331,8 +331,8 @@ chmod +x scripts/baz.sh
 cat > Formula/baz.rb << 'EOF'
 class Baz < Formula
   desc "Example baz script - prints 'qux' when input is 'baz', otherwise 'blah'"
-  homepage "https://github.com/example/example-repo"
-  url "git@github.com:example/example-repo.git",
+  homepage "https://github.com/JoRiviera/homebrew-tap-example"
+  url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
       tag:      "scripts/baz/0.1.0",
       revision: "0000000000000000000000000000000000000000"
@@ -410,7 +410,7 @@ jobs:
         if: steps.tag.outputs.tag_created == 'true'
         uses: ./.github/actions/script-repository-dispatch
         with:
-          event_type: "bump-formula"
+          event_type: "baz-bump"   # per-script type; only the baz bump workflow reacts
           tag: ${{ steps.version.outputs.next_tag }}
           version: ${{ steps.version.outputs.next_version }}
           commit: ${{ github.sha }}
@@ -421,11 +421,43 @@ jobs:
 EOF
 ```
 
-#### Step 19: Update the Formula Update Workflow
+#### Step 19: Create the Formula-Bump Workflow
+
+Each script owns its own bump workflow — there is no shared workflow to edit. Copy `script-bar-formula-bump.yml` to `script-baz-formula-bump.yml` and change the dispatch type, tag glob, fixed identity, and concurrency group:
 
 ```bash
-# Add baz tags to the formula update workflow
-sed -i 's/scripts\/bar\/\*$/scripts\/bar\/\*\n      - '\''scripts\/baz\/\*'\''/' .github/workflows/bump-formula-on-tag.yml
+cat > .github/workflows/script-baz-formula-bump.yml << 'EOF'
+name: Baz Formula Bump
+
+on:
+  repository_dispatch:
+    types: [baz-bump]        # only baz's dispatch type
+  push:
+    tags:
+      - "scripts/baz/*"      # only baz's tag glob (fallback)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: formula-bump-baz
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      # ... resolve version info (fixed identity: baz.sh/baz.rb/baz),
+      #     then script-formula-update + script-create-pr
+      #     (see script-bar-formula-bump.yml for the full body)
+EOF
 ```
 
 #### Step 20: Test the Complete Pipeline
@@ -488,10 +520,11 @@ sed -n 's/tag:\s*"[^"]*"/tag:      "test"/p' Formula/baz.rb
 
 #### Step 22: Debug Actions
 
+A composite `action.yml` is workflow YAML, not a shell script — you can't run it with `bash action.yml`. Debug it by running the workflow locally with `act`, or by adding debug `echo`s and reading the Actions run logs.
+
 ```bash
-# Test action locally
-cd .github/actions/script-detection
-bash action.yml
+# Run the workflow locally (https://github.com/nektos/act)
+act push
 
 # Check action syntax
 yamllint .github/actions/*/action.yml
@@ -558,7 +591,7 @@ EOF
 
 #### Step 24: Complex Workflow Design
 
-Create a workflow that handles multiple scripts:
+This template deliberately splits release/bump **per script** so each pipeline is independent and its dispatch/tag wiring is unambiguous. If you instead wanted a single workflow to tag every changed script in one pass, you'd loop over the scripts yourself (no detection action needed):
 
 ```bash
 cat > .github/workflows/multi-script-release.yml << 'EOF'
@@ -569,6 +602,9 @@ on:
     branches: [main]
     paths: ['scripts/*.sh']
 
+permissions:
+  contents: write
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -578,50 +614,30 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Detect all changed scripts
-        id: detect
-        uses: ./.github/actions/script-detection
-        with:
-          event_name: ${{ github.event_name }}
-
-      - name: Process each script
-        id: process
+      - name: Tag each changed script
         shell: bash
         run: |
-          # Parse detected scripts
-          scripts_json='${{ steps.detect.outputs.scripts }}'
-          
-          # Convert JSON to array
-          scripts_array=()
-          if [[ "$scripts_json" != "[]" ]]; then
-            scripts_clean=$(echo "$scripts_json" | sed 's/\[//g' | sed 's/\]//g' | sed 's/"//g')
-            IFS=',' read -ra scripts_array <<< "$scripts_clean"
-          fi
-          
-          # Process each script
-          for script in "${scripts_array[@]}"; do
-            echo "Processing: $script"
-            # Extract script name and formula
+          set -euo pipefail
+          # Compare against the previous commit to find changed scripts.
+          for script in $(git diff --name-only HEAD~1 HEAD -- 'scripts/*.sh'); do
             base_name=$(basename "$script" .sh)
             formula_file="${base_name}.rb"
-            
-            # Calculate version
+            [ -f "Formula/$formula_file" ] || { echo "No formula for $script"; exit 1; }
+
+            # Read current version from the formula and patch-bump it.
             current_version=$(grep '^\s*version\s*"' "Formula/$formula_file" | sed -E 's/^\s*version\s*"([0-9.]+)"/\1/')
-            
-            # Calculate next version (patch bump)
             IFS='.' read -r major minor patch <<< "$current_version"
-            patch=$((patch + 1))
-            next_version="$major.$minor.$patch"
+            next_version="$major.$minor.$((patch + 1))"
             next_tag="scripts/$base_name/$next_version"
-            
-            # Create tag
+
             git tag -a "$next_tag" -m "Release $next_version for $script"
             git push origin "$next_tag"
-            
-            echo "✅ Released $script as $next_tag"
+            echo "Released $script as $next_tag"
           done
 EOF
 ```
+
+The per-script tag push then feeds each script's own `script-<name>-formula-bump.yml` via its `scripts/<name>/*` fallback trigger.
 
 #### Step 25: Integration Testing
 
@@ -752,7 +768,4 @@ You've completed the comprehensive learning guide! You now have a deep understan
 
 ---
 
-**Based on**: [platform-shared](https://github.com/Leakmited/platform-shared) repository patterns  
-**Last Updated**: $(date)  
-**Version**: 1.0.0  
 **Learning Time**: ~6 hours total

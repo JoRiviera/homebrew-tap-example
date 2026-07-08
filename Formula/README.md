@@ -21,11 +21,11 @@ Each formula follows the standard Homebrew structure:
 ```ruby
 class ScriptName < Formula
   desc "Description of the script"
-  homepage "https://github.com/example/example-repo"
-  url "git@github.com:example/example-repo.git",
+  homepage "https://github.com/JoRiviera/homebrew-tap-example"
+  url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
       tag:      "scripts/script-name/0.1.0",
-      revision: "0000000000000000000000000000000000000000"
+      revision: "<full 40-char commit SHA>"
   version "0.1.0"
 
   def install
@@ -68,7 +68,7 @@ Formulas are automatically updated when scripts are released:
 
 ## Manual Updates
 
-To manually update a formula:
+To manually update a formula (GNU `sed`; on macOS/BSD install GNU coreutils or use `gsed`):
 
 ```bash
 # Update tag
@@ -79,6 +79,17 @@ sed -i 's/revision:\s*"[0-9a-f]\{40\}"/revision: "abc123..."/g' Formula/foo.rb
 
 # Update version
 sed -i 's/^\s*version\s*"[0-9][^"]*"/  version "1.2.3"/g' Formula/foo.rb
+```
+
+## Installing via Homebrew
+
+```bash
+# Add the tap (Homebrew strips the leading "homebrew-" from the repo name)
+brew tap joriviera/tap-example https://github.com/JoRiviera/homebrew-tap-example.git
+
+# Install (tap-qualified, or bare once the tap is added)
+brew install joriviera/tap-example/foo
+brew install foo
 ```
 
 ## Testing Formulas

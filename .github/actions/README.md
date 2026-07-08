@@ -1,6 +1,6 @@
 # Reusable GitHub Actions - Complete Learning Guide
 
-This directory contains **7 reusable GitHub Actions** that implement the complete script release and formula update workflow. Each action is designed to be modular, reusable, and educational.
+This directory contains **5 reusable GitHub Actions** that implement the complete script release and formula update pipeline. Each action is designed to be modular, reusable, and educational.
 
 ## 🎯 Learning Objectives
 
@@ -15,149 +15,15 @@ By studying these actions, you'll learn:
 
 | Action | Purpose | Complexity | Key Learning |
 |--------|---------|------------|--------------|
-| `script-detection` | Detect changed scripts | ⭐⭐ | Git diff, JSON parsing, validation |
 | `script-version-management` | Calculate versions | ⭐⭐⭐ | Semantic versioning, string manipulation |
 | `script-tag-management` | Create Git tags | ⭐⭐ | Git operations, conditional logic |
 | `script-repository-dispatch` | Trigger workflows | ⭐⭐⭐ | GitHub API, HTTP requests, error handling |
-| `script-formula-update` | Update formulas | ⭐⭐⭐ | Text processing, validation, cross-platform |
-| `script-create-pr` | Create PRs | ⭐⭐ | Third-party actions, PR management |
-| `script-release` | Complete release | ⭐⭐⭐⭐ | Action composition, complex workflows |
+| `script-formula-update` | Update formulas | ⭐⭐⭐ | Text processing, sed, validation |
+| `script-create-pr` | Create PRs | ⭐⭐ | Third-party actions (pinned SHA), signed commits, deterministic branch |
 
 ## 🔧 Detailed Action Examples
 
-### 1. script-detection - Convention-Based Detection
-
-**Purpose**: Automatically detect which scripts have changed and need to be released.
-
-**Learning Focus**: Git operations, pattern matching, JSON generation, validation
-
-#### Complete Implementation Walkthrough
-
-```yaml
-name: Script Detection
-description: "Convention-based script detection following the naming pattern"
-inputs:
-  script_name:
-    description: "Specific script name to process (for manual dispatch)"
-    required: false
-    default: ""
-  event_name:
-    description: "GitHub event name"
-    required: true
-outputs:
-  scripts:
-    description: "JSON array of detected scripts"
-    value: ${{ steps.detect.outputs.scripts }}
-  script_info:
-    description: "JSON object with script information"
-    value: ${{ steps.detect.outputs.script_info }}
-```
-
-#### Step-by-Step Learning Example
-
-```bash
-# Step 1: Handle manual vs automatic detection
-if [[ -n "${{ inputs.script_name }}" ]]; then
-  # Manual dispatch - user specified a script
-  script_name="${{ inputs.script_name }}"
-  echo "Manual script specified: $script_name"
-else
-  # Automatic detection - find changed files
-  echo "Auto-detecting changed scripts..."
-  
-  # Step 2: Get list of changed files using git diff
-  if [[ "${{ inputs.event_name }}" == "push" ]]; then
-    # For push events, compare with previous commit
-    changed_files=$(git diff --name-only HEAD~1 HEAD)
-  else
-    # For other events, check working directory changes
-    changed_files=$(git diff --name-only)
-  fi
-  
-  echo "Changed files:"
-  echo "$changed_files"
-fi
-
-# Step 3: Process each changed file
-while IFS= read -r file; do
-  # Step 4: Check if file matches script pattern
-  if [[ "$file" =~ ^scripts/(.+)\.sh$ ]]; then
-    script_name="$file"
-    base_name="${BASH_REMATCH[1]}"  # Extract name from regex
-    formula_file="${base_name}.rb"
-    
-    echo "Found changed script: $script_name"
-    
-    # Step 5: Validate corresponding formula exists
-    if [[ -f "Formula/$formula_file" ]]; then
-      scripts+=("$script_name")
-      echo "✅ Script $script_name has corresponding formula $formula_file"
-    else
-      echo "❌ Script $script_name missing corresponding formula $formula_file"
-      exit 1  # Fail fast on validation errors
-    fi
-  fi
-done <<< "$changed_files"
-
-# Step 6: Generate JSON outputs (without jq dependency)
-scripts_json="["
-for i in "${!scripts[@]}"; do
-  if [ $i -gt 0 ]; then
-    scripts_json+=","
-  fi
-  scripts_json+="\"${scripts[$i]}\""
-done
-scripts_json+="]"
-
-# Step 7: Create script info for single script
-if [[ ${#scripts[@]} -eq 1 ]]; then
-  script_name="${scripts[0]}"
-  base_name=$(basename "$script_name" .sh)
-  formula_file="${base_name}.rb"
-  script_info="{\"script_name\":\"$script_name\",\"formula_file\":\"$formula_file\",\"prefix\":\"scripts/$base_name\",\"binary_name\":\"$base_name\"}"
-fi
-
-# Step 8: Set outputs
-echo "scripts=$scripts_json" >> $GITHUB_OUTPUT
-echo "script_info=$script_info" >> $GITHUB_OUTPUT
-```
-
-#### Key Learning Points
-
-1. **Git Diff Usage**: `git diff --name-only` gets changed files
-2. **Regex Pattern Matching**: `[[ "$file" =~ ^scripts/(.+)\.sh$ ]]` extracts script names
-3. **JSON Generation**: Manual JSON creation without external dependencies
-4. **Validation**: Check formula existence before proceeding
-5. **Error Handling**: `exit 1` on validation failures
-6. **Output Management**: Use `$GITHUB_OUTPUT` for step outputs
-
-#### Usage Examples
-
-```yaml
-# Automatic detection
-- name: Detect changed scripts
-  id: detect
-  uses: ./.github/actions/script-detection
-  with:
-    script_name: ""  # Empty for auto-detection
-    event_name: ${{ github.event_name }}
-
-# Manual detection
-- name: Detect specific script
-  id: detect
-  uses: ./.github/actions/script-detection
-  with:
-    script_name: "foo.sh"  # Specific script
-    event_name: "workflow_dispatch"
-
-# Access outputs
-- name: Show detected scripts
-  run: |
-    echo "Scripts: ${{ steps.detect.outputs.scripts }}"
-    echo "Info: ${{ steps.detect.outputs.script_info }}"
-```
-
-### 2. script-version-management - Semantic Versioning
+### 1. script-version-management - Semantic Versioning
 
 **Purpose**: Calculate the next version number based on current version and bump type.
 
@@ -319,7 +185,7 @@ version_bump="major"
   run: echo "Version changed, creating tag"
 ```
 
-### 3. script-tag-management - Git Tag Creation
+### 2. script-tag-management - Git Tag Creation
 
 **Purpose**: Create and push Git tags with proper validation and messaging.
 
@@ -385,7 +251,7 @@ else
 Script release for $script_name
 
 This release was automatically created when the script was modified.
-The Homebrew formula will be updated automatically via the bump-formula-on-tag workflow."
+The Homebrew formula will be updated automatically by the matching per-script formula-bump workflow."
 
   # Step 5: Push tag to remote repository
   git push origin "$tag"
@@ -405,7 +271,7 @@ Release 1.2.3
 Script release for foo.sh
 
 This release was automatically created when the script was modified.
-The Homebrew formula will be updated automatically via the bump-formula-on-tag workflow.
+The Homebrew formula will be updated automatically by the matching per-script formula-bump workflow.
 ```
 
 #### Key Learning Points
@@ -440,7 +306,7 @@ The Homebrew formula will be updated automatically via the bump-formula-on-tag w
   run: echo "Tag already exists, skipping creation"
 ```
 
-### 4. script-repository-dispatch - Workflow Communication
+### 3. script-repository-dispatch - Workflow Communication
 
 **Purpose**: Trigger other workflows using GitHub's repository dispatch API.
 
@@ -542,7 +408,7 @@ fi
 #### JSON Payload Examples
 
 ```json
-// Example payload for bump-formula event
+// Example payload for a foo-bump event
 {
   "tag": "scripts/foo/1.2.3",
   "version": "1.2.3",
@@ -565,11 +431,11 @@ fi
 #### Usage Examples
 
 ```yaml
-# Basic usage
-- name: Trigger formula update
+# Basic usage — the event_type is per-script so only that bump workflow reacts
+- name: Trigger formula bump
   uses: ./.github/actions/script-repository-dispatch
   with:
-    event_type: "bump-formula"
+    event_type: "foo-bump"
     tag: "scripts/foo/1.2.3"
     version: "1.2.3"
     commit: ${{ github.sha }}
@@ -583,15 +449,15 @@ fi
   if: steps.tag.outputs.tag_created == 'true'
   uses: ./.github/actions/script-repository-dispatch
   with:
-    event_type: "bump-formula"
+    event_type: "foo-bump"
     # ... other parameters
 ```
 
-### 5. script-formula-update - Homebrew Formula Updates
+### 4. script-formula-update - Homebrew Formula Updates
 
 **Purpose**: Update Homebrew formula files with new version information.
 
-**Learning Focus**: Text processing, sed patterns, validation, cross-platform compatibility
+**Learning Focus**: Text processing, GNU `sed`/`grep` patterns, validation
 
 #### Complete Implementation Walkthrough
 
@@ -693,7 +559,7 @@ echo "✅ Formula updated successfully"
 ```ruby
 # Before update
 class Foo < Formula
-  url "git@github.com:example/example-repo.git",
+  url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
       tag:      "scripts/foo/1.2.0",           # OLD
       revision: "old1234567890abcdef1234567890abcdef12345678"  # OLD
@@ -702,7 +568,7 @@ end
 
 # After update
 class Foo < Formula
-  url "git@github.com:example/example-repo.git",
+  url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
       tag:      "scripts/foo/1.2.3",           # NEW
       revision: "abc123def4567890abcdef1234567890abcdef1234"  # NEW
@@ -728,7 +594,7 @@ s|^\s*version\s*\"[0-9][^\"]*\"|  version \"$version\"|g
 1. **Sed Patterns**: Regular expressions for text replacement
 2. **Backup Creation**: Safety before modifications
 3. **Validation**: Verify updates were successful
-4. **Cross-platform**: Use `.bak` extension for compatibility
+4. **GNU-flavored regex**: The `\s`, `[[:space:]]`, `\{40\}` (BRE) patterns in the `sed`/`grep` calls rely on **GNU** `sed`/`grep`. They are validated on GitHub's `ubuntu-latest` runners; if you run them locally on macOS/BSD, install GNU coreutils (`gsed`/`ggrep`) — they are not portable BSD `sed`.
 5. **Error Handling**: Exit on validation failures
 6. **Regex Patterns**: Understanding character classes and quantifiers
 
@@ -755,7 +621,7 @@ s|^\s*version\s*\"[0-9][^\"]*\"|  version \"$version\"|g
     version: ${{ steps.version.outputs.next_version }}
 ```
 
-### 6. script-create-pr - Pull Request Creation
+### 5. script-create-pr - Pull Request Creation
 
 **Purpose**: Create pull requests for formula updates using the create-pull-request action.
 
@@ -804,32 +670,35 @@ outputs:
 #### Step-by-Step Learning Example
 
 ```yaml
-# This action uses peter-evans/create-pull-request@v5
-# It's a third-party action that handles PR creation
+# This action wraps peter-evans/create-pull-request, pinned to a commit SHA
+# (best practice for third-party actions — a tag can be moved, a SHA cannot).
 
 - name: Create Pull Request
   id: create_pr
-  uses: peter-evans/create-pull-request@v5
+  uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
   with:
     token: ${{ inputs.token }}
+    sign-commits: true
     commit-message: "chore: update ${{ inputs.binary_name }} formula to ${{ inputs.version }}"
     title: "Update ${{ inputs.binary_name }} formula to ${{ inputs.version }}"
     body: |
       ## Formula Update
-      
+
       This PR updates the ${{ inputs.binary_name }} formula to version ${{ inputs.version }}.
-      
+
       **Changes:**
       - Updated tag to `${{ inputs.tag }}`
       - Updated revision to `${{ inputs.revision }}`
       - Updated version to `${{ inputs.version }}`
-      
+
       **Triggered by:** ${{ inputs.event_name }}
       **Script:** ${{ inputs.script_name }}
       **Formula:** ${{ inputs.formula_file }}
-      
+
       This update was automatically created when the script was modified and tagged.
-    branch: "update-${{ inputs.binary_name }}-formula-${{ inputs.version }}"
+    # Deterministic branch: reruns for the same binary+version reuse this branch,
+    # so duplicate bump runs collapse into a single PR instead of piling up.
+    branch: "bump-formula-${{ inputs.binary_name }}-${{ inputs.version }}"
     delete-branch: true
     labels: |
       formula-update
@@ -860,11 +729,11 @@ This update was automatically created when the script was modified and tagged.
 #### Key Learning Points
 
 1. **Third-party Actions**: Using established actions for complex tasks
-2. **PR Management**: Automatic branch creation and cleanup
-3. **Dynamic Content**: Using inputs in PR titles and bodies
-4. **Labeling**: Automatic labeling for organization
-5. **Assignment**: Assigning to workflow actor
-6. **Branch Naming**: Descriptive branch names
+2. **SHA Pinning**: The wrapped action is pinned to a commit SHA (not a moveable tag) for supply-chain safety
+3. **Signed Commits**: `sign-commits: true` produces verified commits
+4. **Deterministic Branch**: `bump-formula-<binary>-<version>` means duplicate runs reuse the branch and collapse into one PR (natural dedupe)
+5. **Dynamic Content**: Using inputs in PR titles and bodies
+6. **Labeling & Assignment**: Automatic labels, assignee/reviewer set to the workflow actor
 
 #### Usage Examples
 
@@ -887,209 +756,6 @@ This update was automatically created when the script was modified and tagged.
   run: |
     echo "PR Number: ${{ steps.create_pr.outputs.pr_number }}"
     echo "PR URL: ${{ steps.create_pr.outputs.pr_url }}"
-```
-
-### 7. script-release - Complete Release Workflow
-
-**Purpose**: Combine all release steps into a single, reusable action.
-
-**Learning Focus**: Action composition, complex workflows, error handling, JSON processing
-
-#### Complete Implementation Walkthrough
-
-```yaml
-name: Script Release
-description: "Complete script release workflow - detect, version, tag, and dispatch"
-inputs:
-  script_name:
-    description: "Specific script name to process (for manual dispatch)"
-    required: false
-    default: ""
-  version_bump:
-    description: "Version bump type (patch, minor, major)"
-    required: true
-    default: "patch"
-  event_name:
-    description: "GitHub event name"
-    required: true
-  token:
-    description: "GitHub token"
-    required: false
-    default: ${{ github.token }}
-outputs:
-  scripts_processed:
-    description: "JSON array of processed scripts"
-    value: ${{ steps.process.outputs.scripts_processed }}
-  tags_created:
-    description: "JSON array of created tags"
-    value: ${{ steps.process.outputs.tags_created }}
-```
-
-#### Step-by-Step Learning Example
-
-```yaml
-runs:
-  using: "composite"
-  steps:
-    # Step 1: Checkout repository
-    - name: Checkout (full)
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-        token: ${{ inputs.token }}
-
-    # Step 2: Detect changed scripts
-    - name: Detect changed scripts
-      id: detect
-      uses: ./.github/actions/script-detection
-      with:
-        script_name: ${{ inputs.script_name }}
-        event_name: ${{ inputs.event_name }}
-
-    # Step 3: Process each script
-    - name: Process each script
-      id: process
-      shell: bash
-      run: |
-        # Parse the detected scripts
-        scripts_json='${{ steps.detect.outputs.scripts }}'
-        script_info_json='${{ steps.detect.outputs.script_info }}'
-        
-        # Convert JSON to arrays for processing
-        scripts_array=()
-        if [[ "$scripts_json" != "[]" ]]; then
-          scripts_clean=$(echo "$scripts_json" | sed 's/\[//g' | sed 's/\]//g' | sed 's/"//g')
-          IFS=',' read -ra scripts_array <<< "$scripts_clean"
-        fi
-        
-        # Parse script_info for single script
-        script_name=$(echo "$script_info_json" | sed 's/.*"script_name":"\([^"]*\)".*/\1/')
-        formula_file=$(echo "$script_info_json" | sed 's/.*"formula_file":"\([^"]*\)".*/\1/')
-        prefix=$(echo "$script_info_json" | sed 's/.*"prefix":"\([^"]*\)".*/\1/')
-        binary_name=$(echo "$script_info_json" | sed 's/.*"binary_name":"\([^"]*\)".*/\1/')
-        
-        processed_scripts=()
-        created_tags=()
-        
-        # Process the single script
-        if [[ ${#scripts_array[@]} -gt 0 ]]; then
-          current_script_name="${scripts_array[0]}"
-          
-          echo "Processing script: $current_script_name"
-          
-          # Get current version and calculate next version
-          current_version=$(grep '^\s*version\s*"' "Formula/$formula_file" | sed -E 's/^\s*version\s*"([0-9.]+)"/\1/')
-          
-          # Calculate next version
-          IFS='.' read -r major minor patch <<< "$current_version"
-          case "${{ inputs.version_bump }}" in
-            major)
-              major=$((major + 1))
-              minor=0
-              patch=0
-              ;;
-            minor)
-              minor=$((minor + 1))
-              patch=0
-              ;;
-            patch)
-              patch=$((patch + 1))
-              ;;
-          esac
-          
-          next_version="$major.$minor.$patch"
-          next_tag="${prefix}/${next_version}"
-          
-          # Check if tag exists
-          if git rev-parse "$next_tag" >/dev/null 2>&1; then
-            echo "Tag $next_tag already exists, skipping..."
-            continue
-          fi
-          
-          # Create and push tag
-          git tag -a "$next_tag" -m "Release $next_version
-
-          Script release for $current_script_name
-          
-          This release was automatically created when the script was modified.
-          The Homebrew formula will be updated automatically via the bump-formula-on-tag workflow."
-          
-          git push origin "$next_tag"
-          
-          # Trigger repository dispatch
-          client_payload=$(cat <<EOF
-          {
-            "tag": "$next_tag",
-            "version": "$next_version",
-            "commit": "$(git rev-parse HEAD)",
-            "script_name": "$current_script_name",
-            "formula_file": "$formula_file",
-            "binary_name": "$binary_name"
-          }
-          EOF
-          )
-          
-          curl -s -X POST \
-            -H "Accept: application/vnd.github.v3+json" \
-            -H "Authorization: token ${{ inputs.token }}" \
-            -H "Content-Type: application/json" \
-            -d "{\"event_type\":\"bump-formula\",\"client_payload\":$client_payload}" \
-            "https://api.github.com/repos/${{ github.repository }}/dispatches"
-          
-          processed_scripts+=("$current_script_name")
-          created_tags+=("$next_tag")
-          
-          echo "✅ Processed script: $current_script_name -> $next_tag"
-        fi
-        
-        # Convert arrays to JSON
-        processed_json="["
-        for i in "${!processed_scripts[@]}"; do
-          if [ $i -gt 0 ]; then
-            processed_json+=","
-          fi
-          processed_json+="\"${processed_scripts[$i]}\""
-        done
-        processed_json+="]"
-        
-        tags_json="["
-        for i in "${!created_tags[@]}"; do
-          if [ $i -gt 0 ]; then
-            tags_json+=","
-          fi
-          tags_json+="\"${created_tags[$i]}\""
-        done
-        tags_json+="]"
-        
-        echo "scripts_processed=$processed_json" >> $GITHUB_OUTPUT
-        echo "tags_created=$tags_json" >> $GITHUB_OUTPUT
-```
-
-#### Key Learning Points
-
-1. **Action Composition**: Combining multiple actions into one
-2. **JSON Processing**: Manual JSON parsing without jq
-3. **Complex Logic**: Version calculation, tag creation, dispatch
-4. **Error Handling**: Comprehensive validation and error messages
-5. **Output Management**: JSON outputs for complex data
-6. **Git Operations**: Tag creation and pushing
-
-#### Usage Examples
-
-```yaml
-# Simple usage
-- name: Complete script release
-  uses: ./.github/actions/script-release
-  with:
-    script_name: "foo.sh"
-    version_bump: "patch"
-    event_name: ${{ github.event_name }}
-
-# Access outputs
-- name: Show results
-  run: |
-    echo "Processed: ${{ steps.release.outputs.scripts_processed }}"
-    echo "Tags: ${{ steps.release.outputs.tags_created }}"
 ```
 
 ## 🎯 Advanced Learning Examples
@@ -1145,91 +811,19 @@ runs:
         echo "passed=true" >> $GITHUB_OUTPUT
 ```
 
-### Example 2: Complex Workflow with Multiple Scripts
-
-Handling multiple scripts in a single workflow:
-
-```yaml
-name: Multi-Script Release
-
-on:
-  push:
-    branches: [main]
-    paths: ['scripts/*.sh']
-
-jobs:
-  release:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Detect all changed scripts
-        id: detect
-        uses: ./.github/actions/script-detection
-        with:
-          event_name: ${{ github.event_name }}
-
-      - name: Process each script
-        id: process
-        shell: bash
-        run: |
-          # Parse detected scripts
-          scripts_json='${{ steps.detect.outputs.scripts }}'
-          
-          # Convert JSON to array
-          scripts_array=()
-          if [[ "$scripts_json" != "[]" ]]; then
-            scripts_clean=$(echo "$scripts_json" | sed 's/\[//g' | sed 's/\]//g' | sed 's/"//g')
-            IFS=',' read -ra scripts_array <<< "$scripts_clean"
-          fi
-          
-          # Process each script
-          for script in "${scripts_array[@]}"; do
-            echo "Processing: $script"
-            # Extract script name and formula
-            base_name=$(basename "$script" .sh)
-            formula_file="${base_name}.rb"
-            
-            # Calculate version
-            current_version=$(grep '^\s*version\s*"' "Formula/$formula_file" | sed -E 's/^\s*version\s*"([0-9.]+)"/\1/')
-            
-            # Calculate next version (patch bump)
-            IFS='.' read -r major minor patch <<< "$current_version"
-            patch=$((patch + 1))
-            next_version="$major.$minor.$patch"
-            next_tag="scripts/$base_name/$next_version"
-            
-            # Create tag
-            git tag -a "$next_tag" -m "Release $next_version for $script"
-            git push origin "$next_tag"
-            
-            echo "✅ Released $script as $next_tag"
-          done
-```
-
 ## 🔍 Troubleshooting Examples
 
-### Problem: Script not detected
+### Debugging a composite action
+
+A composite `action.yml` is workflow YAML, **not** a shell script — you cannot run it with `bash action.yml`. To debug an action:
 
 ```bash
-# Check if script follows naming convention
-ls -la scripts/
-# Should see: foo.sh, bar.sh
+# Option A: run the workflow locally with `act`
+#   https://github.com/nektos/act
+act push
 
-# Check if corresponding formula exists
-ls -la Formula/
-# Should see: foo.rb, bar.rb
-
-# Check git diff to see what changed
-git diff --name-only HEAD~1 HEAD
-# Should include: scripts/foo.sh
-
-# Debug the detection action
-cd .github/actions/script-detection
-bash action.yml
+# Option B: add debug `echo`s to the action's run: block, push, and read the
+# step output under the Actions run logs in the GitHub UI.
 ```
 
 ### Problem: Tag already exists
@@ -1296,8 +890,3 @@ You now have a complete understanding of:
 3. Create new actions for your specific needs
 4. Share your improvements with the community!
 
----
-
-**Based on**: [platform-shared](https://github.com/Leakmited/platform-shared) repository patterns  
-**Last Updated**: $(date)  
-**Version**: 1.0.0

@@ -39,27 +39,30 @@ runs:
   steps:
     - name: Create Pull Request
       id: create_pr
-      uses: peter-evans/create-pull-request@v5
+      uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
       with:
         token: ${{ inputs.token }}
+        sign-commits: true
         commit-message: "chore: update ${{ inputs.binary_name }} formula to ${{ inputs.version }}"
         title: "Update ${{ inputs.binary_name }} formula to ${{ inputs.version }}"
         body: |
           ## Formula Update
-          
+
           This PR updates the ${{ inputs.binary_name }} formula to version ${{ inputs.version }}.
-          
+
           **Changes:**
           - Updated tag to `${{ inputs.tag }}`
           - Updated revision to `${{ inputs.revision }}`
           - Updated version to `${{ inputs.version }}`
-          
+
           **Triggered by:** ${{ inputs.event_name }}
           **Script:** ${{ inputs.script_name }}
           **Formula:** ${{ inputs.formula_file }}
-          
+
           This update was automatically created when the script was modified and tagged.
-        branch: "update-${{ inputs.binary_name }}-formula-${{ inputs.version }}"
+        # Deterministic branch name: reruns for the same binary+version reuse
+        # this branch, so duplicate bump runs collapse into one PR.
+        branch: "bump-formula-${{ inputs.binary_name }}-${{ inputs.version }}"
         delete-branch: true
         labels: |
           formula-update

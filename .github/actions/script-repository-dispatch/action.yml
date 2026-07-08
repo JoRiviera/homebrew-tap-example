@@ -37,16 +37,26 @@ runs:
     - name: Send repository dispatch
       id: dispatch
       shell: bash
+      env:
+        INPUT_EVENT_TYPE: ${{ inputs.event_type }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_COMMIT: ${{ inputs.commit }}
+        INPUT_SCRIPT_NAME: ${{ inputs.script_name }}
+        INPUT_FORMULA_FILE: ${{ inputs.formula_file }}
+        INPUT_BINARY_NAME: ${{ inputs.binary_name }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_REPOSITORY: ${{ github.repository }}
       run: |
-        event_type="${{ inputs.event_type }}"
-        tag="${{ inputs.tag }}"
-        version="${{ inputs.version }}"
-        commit="${{ inputs.commit }}"
-        script_name="${{ inputs.script_name }}"
-        formula_file="${{ inputs.formula_file }}"
-        binary_name="${{ inputs.binary_name }}"
-        token="${{ inputs.token }}"
-        
+        event_type="$INPUT_EVENT_TYPE"
+        tag="$INPUT_TAG"
+        version="$INPUT_VERSION"
+        commit="$INPUT_COMMIT"
+        script_name="$INPUT_SCRIPT_NAME"
+        formula_file="$INPUT_FORMULA_FILE"
+        binary_name="$INPUT_BINARY_NAME"
+        token="$INPUT_TOKEN"
+
         echo "Sending repository dispatch event: $event_type"
         
         # Create client payload
@@ -70,7 +80,7 @@ runs:
           -H "Authorization: token $token" \
           -H "Content-Type: application/json" \
           -d "{\"event_type\":\"$event_type\",\"client_payload\":$client_payload}" \
-          "https://api.github.com/repos/${{ github.repository }}/dispatches")
+          "https://api.github.com/repos/$INPUT_REPOSITORY/dispatches")
         
         # Extract HTTP status code
         http_code=$(echo "$response" | tail -n1)

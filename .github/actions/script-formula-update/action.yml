@@ -24,12 +24,17 @@ runs:
     - name: Update formula
       id: update
       shell: bash
+      env:
+        INPUT_FORMULA_FILE: ${{ inputs.formula_file }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_REVISION: ${{ inputs.revision }}
+        INPUT_VERSION: ${{ inputs.version }}
       run: |
-        formula_file="${{ inputs.formula_file }}"
-        tag="${{ inputs.tag }}"
-        revision="${{ inputs.revision }}"
-        version="${{ inputs.version }}"
-        
+        formula_file="$INPUT_FORMULA_FILE"
+        tag="$INPUT_TAG"
+        revision="$INPUT_REVISION"
+        version="$INPUT_VERSION"
+
         echo "Updating formula: Formula/$formula_file"
         echo "Tag: $tag"
         echo "Revision: $revision"

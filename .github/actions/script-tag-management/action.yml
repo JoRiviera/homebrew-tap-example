@@ -33,12 +33,17 @@ runs:
     - name: Check if tag exists and create if needed
       id: tag
       shell: bash
+      env:
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_SCRIPT_NAME: ${{ inputs.script_name }}
+        INPUT_COMMIT_SHA: ${{ inputs.commit_sha }}
       run: |
-        tag="${{ inputs.tag }}"
-        version="${{ inputs.version }}"
-        script_name="${{ inputs.script_name }}"
-        commit_sha="${{ inputs.commit_sha }}"
-        
+        tag="$INPUT_TAG"
+        version="$INPUT_VERSION"
+        script_name="$INPUT_SCRIPT_NAME"
+        commit_sha="$INPUT_COMMIT_SHA"
+
         echo "Checking if tag $tag exists..."
         
         # Check if tag already exists
@@ -55,7 +60,7 @@ runs:
           Script release for $script_name
           
           This release was automatically created when the script was modified.
-          The Homebrew formula will be updated automatically via the bump-formula-on-tag workflow."
+          The Homebrew formula will be updated automatically via the matching per-script formula-bump workflow."
           
           # Push tag to remote
           git push origin "$tag"

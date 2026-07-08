@@ -27,11 +27,15 @@ runs:
     - name: Get current version and calculate next
       id: version
       shell: bash
+      env:
+        INPUT_FORMULA_FILE: ${{ inputs.formula_file }}
+        INPUT_VERSION_BUMP: ${{ inputs.version_bump }}
+        INPUT_PREFIX: ${{ inputs.prefix }}
       run: |
-        formula_file="${{ inputs.formula_file }}"
-        version_bump="${{ inputs.version_bump }}"
-        prefix="${{ inputs.prefix }}"
-        
+        formula_file="$INPUT_FORMULA_FILE"
+        version_bump="$INPUT_VERSION_BUMP"
+        prefix="$INPUT_PREFIX"
+
         echo "Formula file: $formula_file"
         echo "Version bump: $version_bump"
         echo "Prefix: $prefix"

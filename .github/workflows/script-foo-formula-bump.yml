@@ -1,0 +1,107 @@
+name: Foo Formula Bump
+
+on:
+  # Primary trigger: the foo release workflow fires a repository_dispatch with a
+  # distinct per-script event_type so only THIS workflow reacts (bar-bump lands
+  # in the bar workflow). Fallback: a direct push of a scripts/foo/* tag.
+  repository_dispatch:
+    types: [foo-bump]
+  push:
+    tags:
+      - "scripts/foo/*"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# Serialize foo bumps so two overlapping releases can't race on the same
+# formula file / PR branch. Do not cancel in-progress: each bump must finish.
+concurrency:
+  group: formula-bump-foo
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # GitHub suppresses workflow runs triggered by events created with the
+          # default GITHUB_TOKEN (anti-recursion). This bump is reached via the
+          # release workflow's repository_dispatch, which for the same reason
+          # won't auto-fire when that dispatch is sent with GITHUB_TOKEN — the
+          # tag-push fallback covers that. To make the dispatch auto-fire,
+          # replace with a repo-scoped PAT stored as secrets.RELEASE_PAT.
+          token: ${{ secrets.GITHUB_TOKEN }}
+          # token: ${{ secrets.RELEASE_PAT }}
+
+      - name: Resolve version info (foo)
+        id: info
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          PAYLOAD_TAG: ${{ github.event.client_payload.tag }}
+          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          PAYLOAD_COMMIT: ${{ github.event.client_payload.commit }}
+        run: |
+          set -euo pipefail
+          # Fixed per-script identity — no multiplexed detection needed.
+          script_name="foo.sh"
+          formula_file="foo.rb"
+          binary_name="foo"
+
+          if [ "$EVENT_NAME" = "repository_dispatch" ]; then
+            tag="$PAYLOAD_TAG"
+            version="$PAYLOAD_VERSION"
+            commit="$PAYLOAD_COMMIT"
+          else
+            # Tag-push fallback: derive version from scripts/foo/<version>.
+            tag="$REF_NAME"
+            if [[ "$tag" =~ ^scripts/foo/(.+)$ ]]; then
+              version="${BASH_REMATCH[1]}"
+            else
+              echo "Invalid tag for foo bump: $tag (expected scripts/foo/<version>)"
+              exit 1
+            fi
+            commit="$(git rev-parse "${tag}^{commit}")"
+          fi
+
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "commit=$commit"
+            echo "script_name=$script_name"
+            echo "formula_file=$formula_file"
+            echo "binary_name=$binary_name"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Triggered by: $EVENT_NAME"
+          echo "Formula: $formula_file / Script: $script_name / Binary: $binary_name"
+
+      - name: Update formula
+        uses: ./.github/actions/script-formula-update
+        with:
+          formula_file: ${{ steps.info.outputs.formula_file }}
+          tag: ${{ steps.info.outputs.tag }}
+          revision: ${{ steps.info.outputs.commit }}
+          version: ${{ steps.info.outputs.version }}
+
+      - name: Create Pull Request
+        uses: ./.github/actions/script-create-pr
+        with:
+          formula_file: ${{ steps.info.outputs.formula_file }}
+          binary_name: ${{ steps.info.outputs.binary_name }}
+          version: ${{ steps.info.outputs.version }}
+          tag: ${{ steps.info.outputs.tag }}
+          revision: ${{ steps.info.outputs.commit }}
+          script_name: ${{ steps.info.outputs.script_name }}
+          event_name: ${{ github.event_name }}
+          # See checkout note: with GITHUB_TOKEN the PR is created but its own
+          # events are suppressed. Swap to secrets.RELEASE_PAT if downstream
+          # automation must react to this PR.
+          token: ${{ secrets.GITHUB_TOKEN }}
+          # token: ${{ secrets.RELEASE_PAT }}
