@@ -1,0 +1,85 @@
+name: Timestamp Script Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/timestamp.sh'
+  workflow_dispatch:
+    inputs:
+      version_bump:
+        description: 'Version bump type'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # repository_dispatch is EXEMPT from GitHub's GITHUB_TOKEN anti-recursion
+          # rule (workflow_dispatch + repository_dispatch always create runs), so the
+          # timestamp-bump dispatch this job sends below DOES wake the downstream bump
+          # workflow with the default GITHUB_TOKEN — no PAT needed. (The bump's
+          # push:tags trigger is the opposite: a CI tag push with GITHUB_TOKEN won't
+          # fire it; that path only serves manually pushed tags.)
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get current version and calculate next
+        id: version
+        uses: ./.github/actions/script-version-management
+        with:
+          formula_file: "timestamp.rb"
+          version_bump: ${{ github.event.inputs.version_bump || 'patch' }}
+          prefix: "scripts/timestamp"
+
+      - name: Create and push tag
+        id: tag
+        uses: ./.github/actions/script-tag-management
+        with:
+          tag: ${{ steps.version.outputs.next_tag }}
+          version: ${{ steps.version.outputs.next_version }}
+          script_name: "timestamp.sh"
+          commit_sha: ${{ github.sha }}
+
+      - name: Trigger formula bump workflow
+        if: steps.tag.outputs.tag_created == 'true'
+        uses: ./.github/actions/script-repository-dispatch
+        with:
+          # Per-script event_type so only the timestamp bump workflow reacts.
+          event_type: "timestamp-bump"
+          tag: ${{ steps.version.outputs.next_tag }}
+          version: ${{ steps.version.outputs.next_version }}
+          commit: ${{ github.sha }}
+          script_name: "timestamp.sh"
+          formula_file: "timestamp.rb"
+          binary_name: "timestamp"
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Release Summary
+        if: steps.tag.outputs.tag_created == 'true'
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.next_version }}
+          NEXT_TAG: ${{ steps.version.outputs.next_tag }}
+        run: |
+          echo "## 🎉 Timestamp Script Release Complete" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Script:** timestamp.sh" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Version:** $NEXT_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Tag:** $NEXT_TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Formula:** timestamp.rb" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Binary:** timestamp" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "The formula will be updated automatically via the timestamp formula bump workflow." >> "$GITHUB_STEP_SUMMARY"

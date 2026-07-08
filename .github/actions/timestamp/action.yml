@@ -1,0 +1,77 @@
+name: Generate Timestamp
+description: >
+  Generate a current timestamp and expose it as an output. This is the ACTION
+  channel twin of the `timestamp` tap CLI: it runs the same scripts/timestamp.sh
+  (single source of truth), so the tap binary and the reusable action always
+  agree on formatting. Consume it from another repo via a versioned ref, e.g.
+  `uses: JoRiviera/homebrew-tap-example/.github/actions/timestamp@actions/timestamp/0.1.0`.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Inputs
+#   format : "iso" (default)  -> ISO-8601, e.g. 2026-07-08T13:45:12Z
+#            "epoch"          -> unix seconds, e.g. 1783345512
+#            "+<strftime>"    -> any date(1) format string, e.g. "+%Y-%m-%d"
+#   utc    : "true" (default) -> UTC; "false" -> local timezone
+# Output
+#   timestamp : the generated timestamp payload (STDOUT of scripts/timestamp.sh)
+# ─────────────────────────────────────────────────────────────────────────────
+inputs:
+  format:
+    description: "Timestamp format: 'iso', 'epoch', or a date(1) '+<strftime>' string"
+    required: false
+    default: "iso"
+  utc:
+    description: "Emit UTC when true; use the local timezone when false"
+    required: false
+    default: "true"
+
+outputs:
+  timestamp:
+    description: "The generated timestamp"
+    value: ${{ steps.generate.outputs.timestamp }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Generate timestamp
+      id: generate
+      shell: bash
+      # env: INPUT_* indirection — no raw ${{ }} interpolated into the run body.
+      env:
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_UTC: ${{ inputs.utc }}
+        # Resolve the script relative to this action, not the caller's checkout,
+        # so external `uses:@ref` consumers hit the pinned copy.
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        format="$INPUT_FORMAT"
+        utc="$INPUT_UTC"
+
+        # Map the action inputs onto scripts/timestamp.sh flags (single source
+        # of truth — the tap binary runs the exact same script).
+        args=()
+        case "$utc" in
+          true)  args+=("--utc") ;;
+          false) args+=("--local") ;;
+          *)
+            echo "Invalid 'utc' input: '$utc' (expected 'true' or 'false')" >&2
+            exit 1
+            ;;
+        esac
+
+        case "$format" in
+          iso)   : ;;                 # default script behaviour
+          epoch) args+=("--epoch") ;;
+          +*)    args+=("$format") ;; # passthrough date(1) format string
+          *)
+            echo "Invalid 'format' input: '$format' (expected 'iso', 'epoch', or '+<strftime>')" >&2
+            exit 1
+            ;;
+        esac
+
+        # Capture STDOUT (payload only); the script's logs go to STDERR.
+        timestamp="$(bash "$ACTION_PATH/../../../scripts/timestamp.sh" "${args[@]}")"
+
+        echo "Generated timestamp: $timestamp"
+        echo "timestamp=$timestamp" >> "$GITHUB_OUTPUT"

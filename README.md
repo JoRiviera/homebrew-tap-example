@@ -116,12 +116,13 @@ grep -A 3 "steps:" .github/workflows/script-foo-release.yml
 
 ## 📖 The Scripts
 
-The two example scripts live in [`scripts/`](scripts/) — read them there rather than a copy here:
+The example scripts live in [`scripts/`](scripts/) — read them there rather than a copy here:
 
 - **[`scripts/foo.sh`](scripts/foo.sh)** — prints `bar` when the input is `foo`, else `blah`.
 - **[`scripts/bar.sh`](scripts/bar.sh)** — the mirror: prints `foo` when the input is `bar`, else `blah`.
+- **[`scripts/timestamp.sh`](scripts/timestamp.sh)** — a real, useful CLI: prints the current timestamp (ISO-8601 UTC by default; `--epoch`, `--local`, or a `+FORMAT` passthrough to `date`). It ships through **both** distribution channels this repo teaches: a Homebrew tap CLI (`brew install .../timestamp`) **and** a versioned reusable composite action ([`.github/actions/timestamp`](.github/actions/timestamp/action.yml)) consumed cross-repo via `uses: .../timestamp@actions/timestamp/<semver>`.
 
-Both follow the same shape, which is what makes them good release fixtures:
+They follow the same shape, which is what makes them good release fixtures:
 
 - `set -e` so the script fails fast (important once it runs in CI).
 - **Log lines (`[INFO]`/`[FOO]`/`[BAR]`) go to stderr; only the payload (`bar`/`foo`/`blah`) goes to stdout.** That separation is why the formula's `test do` block can assert on stdout equality (`assert_equal "bar", shell_output("#{bin}/foo foo").strip`). `--help` output is on stdout.
@@ -132,23 +133,31 @@ Both follow the same shape, which is what makes them good release fixtures:
 ```
 homebrew-tap-example/
 ├── .github/
-│   ├── actions/                        # 5 reusable composite actions
+│   ├── actions/                        # composite actions (script pipeline + a versioned action)
 │   │   ├── script-version-management/  # Version calculation
 │   │   ├── script-tag-management/      # Git tag creation
 │   │   ├── script-repository-dispatch/ # Fire per-script bump dispatch
 │   │   ├── script-formula-update/      # Update Homebrew formulas (GNU sed)
-│   │   └── script-create-pr/           # Create pull requests
-│   └── workflows/                      # 4 workflows: one release + one bump per script
+│   │   ├── script-create-pr/           # Create pull requests
+│   │   ├── action-version-management/  # Next-version calc for a versioned action
+│   │   └── timestamp/                  # "Generate Timestamp" action (consumed via uses:@tag)
+│   └── workflows/                      # per-script release+bump, plus the action release + demo
 │       ├── script-foo-release.yml      # Foo release: tag + foo-bump dispatch
 │       ├── script-bar-release.yml      # Bar release: tag + bar-bump dispatch
+│       ├── script-timestamp-release.yml# Timestamp release: tag + timestamp-bump dispatch
 │       ├── script-foo-formula-bump.yml # Foo formula bump (foo-bump / scripts/foo/*)
-│       └── script-bar-formula-bump.yml # Bar formula bump (bar-bump / scripts/bar/*)
+│       ├── script-bar-formula-bump.yml # Bar formula bump (bar-bump / scripts/bar/*)
+│       ├── script-timestamp-formula-bump.yml # Timestamp bump (timestamp-bump / scripts/timestamp/*)
+│       ├── action-timestamp-release.yml# Tag the timestamp ACTION (actions/timestamp/<semver>)
+│       └── demo-timestamp.yml          # Manual demo: consume the action via uses:@tag
 ├── scripts/                            # Shell scripts
 │   ├── foo.sh                          # Example foo script
-│   └── bar.sh                          # Example bar script
+│   ├── bar.sh                          # Example bar script
+│   └── timestamp.sh                    # Timestamp CLI (tap + action channels)
 ├── Formula/                            # Homebrew formulas
 │   ├── foo.rb                          # Foo formula
-│   └── bar.rb                          # Bar formula
+│   ├── bar.rb                          # Bar formula
+│   └── timestamp.rb                    # Timestamp formula
 ├── README.md                           # This file
 ├── LEARNING_GUIDE.md                   # Step-by-step tutorial
 └── DOCUMENTATION.md                    # Reference appendix

@@ -1,0 +1,94 @@
+name: Action Version Management
+description: "Calculate the next version tag for a composite action from its existing tags"
+
+# Action releases are versioned independently of the script/formula flow: the
+# next version is derived from the latest existing action tag (actions/<name>/*),
+# NOT from a formula file. Only ONE tag scheme is produced — the concrete
+# actions/<name>/<semver> tag. There is no moving-major (vN) alias; consumers
+# pin the exact concrete tag in `uses:@actions/<name>/<semver>`.
+inputs:
+  action_name:
+    description: "Name of the action (e.g., timestamp)"
+    required: true
+  version_bump:
+    description: "Version bump type (patch, minor, major)"
+    required: true
+  action_prefix:
+    description: "Action tag prefix (e.g., actions/timestamp)"
+    required: true
+outputs:
+  current_version:
+    description: "Current action version"
+    value: ${{ steps.version.outputs.current_version }}
+  next_version:
+    description: "Next action version"
+    value: ${{ steps.version.outputs.next_version }}
+  next_tag:
+    description: "Next action tag (concrete, e.g. actions/timestamp/0.1.0)"
+    value: ${{ steps.version.outputs.next_tag }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Get current action version
+      id: current
+      shell: bash
+      env:
+        INPUT_ACTION_PREFIX: ${{ inputs.action_prefix }}
+      run: |
+        action_prefix="$INPUT_ACTION_PREFIX"
+
+        # Latest existing tag for this action (actions/<name>/1.2.3 -> 1.2.3).
+        latest_tag=$(git tag --list "${action_prefix}/*" | sort -V | tail -1)
+
+        if [ -z "$latest_tag" ]; then
+          echo "current_version=0.0.0" >> "$GITHUB_OUTPUT"
+          echo "No existing action tags found, starting from 0.0.0"
+        else
+          current_version=$(echo "$latest_tag" | sed "s|${action_prefix}/||")
+          echo "current_version=$current_version" >> "$GITHUB_OUTPUT"
+          echo "Current action version: $current_version"
+        fi
+
+    - name: Calculate next action version
+      id: version
+      shell: bash
+      env:
+        INPUT_CURRENT_VERSION: ${{ steps.current.outputs.current_version }}
+        INPUT_VERSION_BUMP: ${{ inputs.version_bump }}
+        INPUT_ACTION_PREFIX: ${{ inputs.action_prefix }}
+      run: |
+        current_version="$INPUT_CURRENT_VERSION"
+        version_bump="$INPUT_VERSION_BUMP"
+        action_prefix="$INPUT_ACTION_PREFIX"
+
+        # Parse version components
+        IFS='.' read -r major minor patch <<< "$current_version"
+
+        # Calculate next version based on bump type
+        case "$version_bump" in
+          major)
+            major=$((major + 1))
+            minor=0
+            patch=0
+            ;;
+          minor)
+            minor=$((minor + 1))
+            patch=0
+            ;;
+          patch)
+            patch=$((patch + 1))
+            ;;
+          *)
+            echo "Error: Invalid version bump type: $version_bump"
+            exit 1
+            ;;
+        esac
+
+        next_version="$major.$minor.$patch"
+        next_tag="${action_prefix}/${next_version}"
+
+        echo "current_version=$current_version" >> "$GITHUB_OUTPUT"
+        echo "next_version=$next_version" >> "$GITHUB_OUTPUT"
+        echo "next_tag=$next_tag" >> "$GITHUB_OUTPUT"
+        echo "Next action version: $next_version (tag: $next_tag)"

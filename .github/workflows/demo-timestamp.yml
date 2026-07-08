@@ -1,0 +1,50 @@
+name: Demo - Consume Timestamp Action
+
+# Manually-triggered demo that proves VERSIONED, CROSS-REPO consumption of the
+# `timestamp` composite action. It references the action by its FULL external
+# ref (owner/repo/path@tag) — NOT the local `./` form — so it exercises the same
+# path an outside repository would.
+#
+# PREREQUISITE: the tag below must already exist. Run "Timestamp Action Release"
+# first to create `actions/timestamp/0.1.0`, otherwise this workflow fails to
+# resolve the action. The release scheme produces only the concrete tag (no
+# moving-major alias), so we pin the concrete version.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate ISO timestamp (UTC)
+        id: iso
+        uses: JoRiviera/homebrew-tap-example/.github/actions/timestamp@actions/timestamp/0.1.0
+        with:
+          format: iso
+          utc: 'true'
+
+      - name: Generate unix epoch
+        id: epoch
+        uses: JoRiviera/homebrew-tap-example/.github/actions/timestamp@actions/timestamp/0.1.0
+        with:
+          format: epoch
+
+      - name: Publish to step summary
+        env:
+          ISO_TS: ${{ steps.iso.outputs.timestamp }}
+          EPOCH_TS: ${{ steps.epoch.outputs.timestamp }}
+        run: |
+          {
+            echo "## 🕒 Timestamp Action Demo"
+            echo ""
+            echo "Consumed \`actions/timestamp/0.1.0\` via a full cross-repo \`uses:@\` ref."
+            echo ""
+            echo "| Format | Output |"
+            echo "| ------ | ------ |"
+            echo "| ISO-8601 (UTC) | \`$ISO_TS\` |"
+            echo "| Unix epoch     | \`$EPOCH_TS\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

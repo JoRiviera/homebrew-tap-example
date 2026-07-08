@@ -1,0 +1,90 @@
+name: Timestamp Action Release
+
+# Versions the `timestamp` COMPOSITE ACTION so it can be consumed cross-repo via
+# `uses: <owner>/<repo>/.github/actions/timestamp@<tag>`. Mirrors the action-*-
+# release scheme: compute the next version from existing action tags, then create
+# and push the concrete `actions/timestamp/<semver>` tag. Only ONE tag is created
+# — there is no moving-major (vN) alias; consumers pin the concrete tag.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/actions/timestamp/**'
+  workflow_dispatch:
+    inputs:
+      version_bump:
+        description: 'Version bump type'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Calculate action version
+        id: version
+        uses: ./.github/actions/action-version-management
+        with:
+          action_name: "timestamp"
+          version_bump: ${{ github.event.inputs.version_bump || 'patch' }}
+          action_prefix: "actions/timestamp"
+
+      - name: Create and push action tag
+        id: tag
+        uses: ./.github/actions/script-tag-management
+        with:
+          tag: ${{ steps.version.outputs.next_tag }}
+          version: ${{ steps.version.outputs.next_version }}
+          script_name: "timestamp action"
+          commit_sha: ${{ github.sha }}
+
+      - name: Generate Action Release Summary
+        if: steps.tag.outputs.tag_created == 'true'
+        shell: bash
+        env:
+          ACTION_TAG: ${{ steps.version.outputs.next_tag }}
+          ACTION_VERSION: ${{ steps.version.outputs.next_version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          {
+            echo "## 🚀 Timestamp Action Release"
+            echo ""
+            echo "**Action:** \`timestamp\`"
+            echo "**Version:** \`$ACTION_VERSION\`"
+            echo "**Tag:** \`$ACTION_TAG\`"
+            echo ""
+            echo "### Usage"
+            echo ""
+            echo "**External repositories** (pin the concrete tag):"
+            echo '```yaml'
+            echo "- name: Generate timestamp"
+            echo "  id: ts"
+            echo "  uses: ${REPOSITORY}/.github/actions/timestamp@${ACTION_TAG}"
+            echo "  with:"
+            echo "    format: iso"
+            echo "    utc: 'true'"
+            echo '```'
+            echo ""
+            echo "**Internal repositories** (same tag, local path):"
+            echo '```yaml'
+            echo "- name: Generate timestamp"
+            echo "  uses: ./.github/actions/timestamp@${ACTION_TAG}"
+            echo '```'
+            echo ""
+            echo "✅ Action can now be referenced using @${ACTION_TAG}"
+          } >> "$GITHUB_STEP_SUMMARY"
