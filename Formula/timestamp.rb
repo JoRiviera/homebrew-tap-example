@@ -3,9 +3,9 @@ class Timestamp < Formula
   homepage "https://github.com/JoRiviera/homebrew-tap-example"
   url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
-      tag:      "scripts/timestamp/0.1.0",
-      revision: "c7587f0e4fd3fb4d0392af0fb9aa5805d2b9b3cc"
-  version "0.1.0"
+      tag:      "scripts/timestamp/0.1.1",
+      revision: "72c358848c7d0b8b360cd2fa7a03c617ce11dd9a"
+  version "0.1.1"
 
   def install
     # The repo is checked out into buildpath; install the script as a binary
