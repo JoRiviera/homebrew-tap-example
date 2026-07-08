@@ -1,0 +1,105 @@
+name: Bump Formula on Tag
+
+on:
+  repository_dispatch:
+    types: [bump-formula]
+  push:
+    tags:
+      - 'scripts/foo/*'
+      - 'scripts/bar/*'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump-formula:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract tag information
+        id: tag_info
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "repository_dispatch" ]]; then
+            # Extract from repository dispatch payload
+            tag="${{ github.event.client_payload.tag }}"
+            version="${{ github.event.client_payload.version }}"
+            commit="${{ github.event.client_payload.commit }}"
+            script_name="${{ github.event.client_payload.script_name }}"
+            formula_file="${{ github.event.client_payload.formula_file }}"
+            binary_name="${{ github.event.client_payload.binary_name }}"
+          else
+            # Extract from tag push
+            tag="${{ github.ref_name }}"
+            
+            # Determine script and formula based on tag pattern
+            if [[ "$tag" =~ ^scripts/foo/(.+)$ ]]; then
+              version="${BASH_REMATCH[1]}"
+              script_name="foo.sh"
+              formula_file="foo.rb"
+              binary_name="foo"
+            elif [[ "$tag" =~ ^scripts/bar/(.+)$ ]]; then
+              version="${BASH_REMATCH[1]}"
+              script_name="bar.sh"
+              formula_file="bar.rb"
+              binary_name="bar"
+            else
+              echo "Error: Unknown tag pattern: $tag"
+              exit 1
+            fi
+            
+            commit="${{ github.sha }}"
+          fi
+          
+          echo "tag=$tag" >> $GITHUB_OUTPUT
+          echo "version=$version" >> $GITHUB_OUTPUT
+          echo "commit=$commit" >> $GITHUB_OUTPUT
+          echo "script_name=$script_name" >> $GITHUB_OUTPUT
+          echo "formula_file=$formula_file" >> $GITHUB_OUTPUT
+          echo "binary_name=$binary_name" >> $GITHUB_OUTPUT
+          
+          echo "Tag: $tag"
+          echo "Version: $version"
+          echo "Commit: $commit"
+          echo "Script: $script_name"
+          echo "Formula: $formula_file"
+          echo "Binary: $binary_name"
+
+      - name: Update formula
+        uses: ./.github/actions/script-formula-update
+        with:
+          formula_file: ${{ steps.tag_info.outputs.formula_file }}
+          tag: ${{ steps.tag_info.outputs.tag }}
+          revision: ${{ steps.tag_info.outputs.commit }}
+          version: ${{ steps.tag_info.outputs.version }}
+
+      - name: Create Pull Request
+        uses: ./.github/actions/script-create-pr
+        with:
+          formula_file: ${{ steps.tag_info.outputs.formula_file }}
+          binary_name: ${{ steps.tag_info.outputs.binary_name }}
+          version: ${{ steps.tag_info.outputs.version }}
+          tag: ${{ steps.tag_info.outputs.tag }}
+          revision: ${{ steps.tag_info.outputs.commit }}
+          script_name: ${{ steps.tag_info.outputs.script_name }}
+          event_name: ${{ github.event_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Formula Update Summary
+        run: |
+          echo "## 🔄 Formula Update Complete" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Script:** ${{ steps.tag_info.outputs.script_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Formula:** ${{ steps.tag_info.outputs.formula_file }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Binary:** ${{ steps.tag_info.outputs.binary_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Version:** ${{ steps.tag_info.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Tag:** ${{ steps.tag_info.outputs.tag }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Commit:** ${{ steps.tag_info.outputs.commit }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "A pull request has been created to update the formula." >> $GITHUB_STEP_SUMMARY

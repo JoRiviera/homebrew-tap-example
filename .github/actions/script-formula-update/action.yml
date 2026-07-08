@@ -1,0 +1,86 @@
+name: Script Formula Update
+description: "Update Homebrew formula with new version, tag, and revision"
+inputs:
+  formula_file:
+    description: "Path to the formula file"
+    required: true
+  tag:
+    description: "New tag"
+    required: true
+  revision:
+    description: "New revision (commit SHA)"
+    required: true
+  version:
+    description: "New version"
+    required: true
+outputs:
+  updated:
+    description: "Whether formula was updated"
+    value: ${{ steps.update.outputs.updated }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Update formula
+      id: update
+      shell: bash
+      run: |
+        formula_file="${{ inputs.formula_file }}"
+        tag="${{ inputs.tag }}"
+        revision="${{ inputs.revision }}"
+        version="${{ inputs.version }}"
+        
+        echo "Updating formula: Formula/$formula_file"
+        echo "Tag: $tag"
+        echo "Revision: $revision"
+        echo "Version: $version"
+        
+        if [[ ! -f "Formula/$formula_file" ]]; then
+          echo "Error: Formula file Formula/$formula_file not found"
+          exit 1
+        fi
+        
+        # Create backup
+        cp "Formula/$formula_file" "Formula/${formula_file}.backup"
+        
+        # Update tag
+        sed -i.bak "s|tag:\s*\"[^\"]*\"|tag:      \"$tag\"|g" "Formula/$formula_file"
+        
+        # Update revision
+        sed -i.bak "s|revision:\s*\"[0-9a-f]\{40\}\"|revision: \"$revision\"|g" "Formula/$formula_file"
+        
+        # Update version
+        sed -i.bak "s|^\s*version\s*\"[0-9][^\"]*\"|  version \"$version\"|g" "Formula/$formula_file"
+        
+        # Remove backup files
+        rm -f "Formula/${formula_file}.bak"
+        
+        # Verify updates
+        echo "Verifying formula updates..."
+        
+        # Check if tag was updated
+        if grep -q "tag:\s*\"$tag\"" "Formula/$formula_file"; then
+          echo "✅ Tag updated to $tag"
+        else
+          echo "❌ Tag update failed"
+          exit 1
+        fi
+        
+        # Check if revision was updated
+        if grep -q "revision:\s*\"$revision\"" "Formula/$formula_file"; then
+          echo "✅ Revision updated to $revision"
+        else
+          echo "❌ Revision update failed"
+          exit 1
+        fi
+        
+        # Check if version was updated
+        if grep -q "^\s*version\s*\"$version\"" "Formula/$formula_file"; then
+          echo "✅ Version updated to $version"
+        else
+          echo "❌ Version update failed"
+          exit 1
+        fi
+        
+        echo "updated=true" >> $GITHUB_OUTPUT
+        echo "✅ Formula updated successfully"

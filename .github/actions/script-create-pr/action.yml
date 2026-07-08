@@ -1,0 +1,68 @@
+name: Script Create Pull Request
+description: "Create pull requests for formula updates"
+inputs:
+  formula_file:
+    description: "Path to the formula file"
+    required: true
+  binary_name:
+    description: "Binary name for the formula"
+    required: true
+  version:
+    description: "Version number"
+    required: true
+  tag:
+    description: "Tag that triggered the update"
+    required: true
+  revision:
+    description: "Commit SHA"
+    required: true
+  script_name:
+    description: "Name of the script"
+    required: true
+  event_name:
+    description: "GitHub event name"
+    required: true
+  token:
+    description: "GitHub token"
+    required: false
+    default: ${{ github.token }}
+outputs:
+  pr_number:
+    description: "Pull request number"
+    value: ${{ steps.create_pr.outputs.pr_number }}
+  pr_url:
+    description: "Pull request URL"
+    value: ${{ steps.create_pr.outputs.pr_url }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Create Pull Request
+      id: create_pr
+      uses: peter-evans/create-pull-request@v5
+      with:
+        token: ${{ inputs.token }}
+        commit-message: "chore: update ${{ inputs.binary_name }} formula to ${{ inputs.version }}"
+        title: "Update ${{ inputs.binary_name }} formula to ${{ inputs.version }}"
+        body: |
+          ## Formula Update
+          
+          This PR updates the ${{ inputs.binary_name }} formula to version ${{ inputs.version }}.
+          
+          **Changes:**
+          - Updated tag to `${{ inputs.tag }}`
+          - Updated revision to `${{ inputs.revision }}`
+          - Updated version to `${{ inputs.version }}`
+          
+          **Triggered by:** ${{ inputs.event_name }}
+          **Script:** ${{ inputs.script_name }}
+          **Formula:** ${{ inputs.formula_file }}
+          
+          This update was automatically created when the script was modified and tagged.
+        branch: "update-${{ inputs.binary_name }}-formula-${{ inputs.version }}"
+        delete-branch: true
+        labels: |
+          formula-update
+          automated
+        assignees: ${{ github.actor }}
+        reviewers: ${{ github.actor }}

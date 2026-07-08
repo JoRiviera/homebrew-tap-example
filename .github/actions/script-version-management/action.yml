@@ -1,0 +1,85 @@
+name: Script Version Management
+description: "Get current version from formula and calculate next version"
+inputs:
+  formula_file:
+    description: "Path to the formula file"
+    required: true
+  version_bump:
+    description: "Version bump type (patch, minor, major)"
+    required: true
+  prefix:
+    description: "Tag prefix (e.g., scripts/foo)"
+    required: true
+outputs:
+  current_version:
+    description: "Current version from formula"
+    value: ${{ steps.version.outputs.current_version }}
+  next_version:
+    description: "Next version after bump"
+    value: ${{ steps.version.outputs.next_version }}
+  next_tag:
+    description: "Next tag with prefix"
+    value: ${{ steps.version.outputs.next_tag }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Get current version and calculate next
+      id: version
+      shell: bash
+      run: |
+        formula_file="${{ inputs.formula_file }}"
+        version_bump="${{ inputs.version_bump }}"
+        prefix="${{ inputs.prefix }}"
+        
+        echo "Formula file: $formula_file"
+        echo "Version bump: $version_bump"
+        echo "Prefix: $prefix"
+        
+        # Extract current version from formula
+        if [[ ! -f "Formula/$formula_file" ]]; then
+          echo "Error: Formula file Formula/$formula_file not found"
+          exit 1
+        fi
+        
+        current_version=$(grep '^\s*version\s*"' "Formula/$formula_file" | sed -E 's/^\s*version\s*"([0-9.]+)"/\1/')
+        
+        if [[ -z "$current_version" ]]; then
+          echo "Error: Could not extract version from formula"
+          exit 1
+        fi
+        
+        echo "Current version: $current_version"
+        
+        # Parse version components
+        IFS='.' read -r major minor patch <<< "$current_version"
+        
+        # Calculate next version based on bump type
+        case "$version_bump" in
+          major)
+            major=$((major + 1))
+            minor=0
+            patch=0
+            ;;
+          minor)
+            minor=$((minor + 1))
+            patch=0
+            ;;
+          patch)
+            patch=$((patch + 1))
+            ;;
+          *)
+            echo "Error: Invalid version bump type: $version_bump"
+            exit 1
+            ;;
+        esac
+        
+        next_version="$major.$minor.$patch"
+        next_tag="${prefix}/${next_version}"
+        
+        echo "Next version: $next_version"
+        echo "Next tag: $next_tag"
+        
+        echo "current_version=$current_version" >> $GITHUB_OUTPUT
+        echo "next_version=$next_version" >> $GITHUB_OUTPUT
+        echo "next_tag=$next_tag" >> $GITHUB_OUTPUT

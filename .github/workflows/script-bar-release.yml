@@ -1,0 +1,75 @@
+name: Bar Script Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/bar.sh'
+  workflow_dispatch:
+    inputs:
+      version_bump:
+        description: 'Version bump type'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get current version and calculate next
+        id: version
+        uses: ./.github/actions/script-version-management
+        with:
+          formula_file: "bar.rb"
+          version_bump: ${{ github.event.inputs.version_bump || 'patch' }}
+          prefix: "scripts/bar"
+
+      - name: Create and push tag
+        id: tag
+        uses: ./.github/actions/script-tag-management
+        with:
+          tag: ${{ steps.version.outputs.next_tag }}
+          version: ${{ steps.version.outputs.next_version }}
+          script_name: "bar.sh"
+          commit_sha: ${{ github.sha }}
+
+      - name: Trigger formula bump workflow
+        if: steps.tag.outputs.tag_created == 'true'
+        uses: ./.github/actions/script-repository-dispatch
+        with:
+          event_type: "bump-formula"
+          tag: ${{ steps.version.outputs.next_tag }}
+          version: ${{ steps.version.outputs.next_version }}
+          commit: ${{ github.sha }}
+          script_name: "bar.sh"
+          formula_file: "bar.rb"
+          binary_name: "bar"
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Release Summary
+        if: steps.tag.outputs.tag_created == 'true'
+        run: |
+          echo "## 🎉 Bar Script Release Complete" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Script:** bar.sh" >> $GITHUB_STEP_SUMMARY
+          echo "**Version:** ${{ steps.version.outputs.next_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Tag:** ${{ steps.version.outputs.next_tag }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Formula:** bar.rb" >> $GITHUB_STEP_SUMMARY
+          echo "**Binary:** bar" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "The formula will be updated automatically via the bump-formula workflow." >> $GITHUB_STEP_SUMMARY

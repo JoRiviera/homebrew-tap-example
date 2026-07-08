@@ -1,0 +1,89 @@
+name: Script Repository Dispatch
+description: "Trigger downstream workflows via repository dispatch"
+inputs:
+  event_type:
+    description: "Type of event to dispatch"
+    required: true
+  tag:
+    description: "Tag that triggered the event"
+    required: true
+  version:
+    description: "Version number"
+    required: true
+  commit:
+    description: "Commit SHA"
+    required: true
+  script_name:
+    description: "Name of the script"
+    required: true
+  formula_file:
+    description: "Formula file name"
+    required: true
+  binary_name:
+    description: "Binary name for the formula"
+    required: true
+  token:
+    description: "GitHub token"
+    required: false
+    default: ${{ github.token }}
+outputs:
+  dispatched:
+    description: "Whether dispatch was successful"
+    value: ${{ steps.dispatch.outputs.dispatched }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Send repository dispatch
+      id: dispatch
+      shell: bash
+      run: |
+        event_type="${{ inputs.event_type }}"
+        tag="${{ inputs.tag }}"
+        version="${{ inputs.version }}"
+        commit="${{ inputs.commit }}"
+        script_name="${{ inputs.script_name }}"
+        formula_file="${{ inputs.formula_file }}"
+        binary_name="${{ inputs.binary_name }}"
+        token="${{ inputs.token }}"
+        
+        echo "Sending repository dispatch event: $event_type"
+        
+        # Create client payload
+        client_payload=$(cat <<EOF
+        {
+          "tag": "$tag",
+          "version": "$version",
+          "commit": "$commit",
+          "script_name": "$script_name",
+          "formula_file": "$formula_file",
+          "binary_name": "$binary_name"
+        }
+        EOF
+        )
+        
+        echo "Client payload: $client_payload"
+        
+        # Send repository dispatch
+        response=$(curl -s -w "\n%{http_code}" -X POST \
+          -H "Accept: application/vnd.github.v3+json" \
+          -H "Authorization: token $token" \
+          -H "Content-Type: application/json" \
+          -d "{\"event_type\":\"$event_type\",\"client_payload\":$client_payload}" \
+          "https://api.github.com/repos/${{ github.repository }}/dispatches")
+        
+        # Extract HTTP status code
+        http_code=$(echo "$response" | tail -n1)
+        response_body=$(echo "$response" | head -n -1)
+        
+        echo "HTTP Status: $http_code"
+        echo "Response: $response_body"
+        
+        if [[ "$http_code" == "204" ]]; then
+          echo "✅ Repository dispatch sent successfully"
+          echo "dispatched=true" >> $GITHUB_OUTPUT
+        else
+          echo "❌ Repository dispatch failed with status $http_code"
+          echo "dispatched=false" >> $GITHUB_OUTPUT
+          exit 1
+        fi
