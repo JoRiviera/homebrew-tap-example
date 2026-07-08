@@ -321,9 +321,9 @@ git push origin main
 
 # This action sends a repository_dispatch of type "foo-bump".
 # script-foo-formula-bump.yml subscribes to exactly that type (and, as a
-# fallback, to pushes of the scripts/foo/* tag this job just created).
-# See "Making the pipeline auto-fire" below for why the dispatch path needs
-# a PAT to actually re-trigger.
+# fallback for manually pushed tags, to pushes of scripts/foo/*).
+# repository_dispatch is EXEMPT from the GITHUB_TOKEN anti-recursion rule, so
+# this dispatch wakes the bump workflow even though it's sent with GITHUB_TOKEN.
 ```
 
 ### Example 2: Formula Bump Process
@@ -538,7 +538,7 @@ A composite `action.yml` is workflow YAML, **not** a shell script — you cannot
 
 ### Problem: Release didn't fire the formula bump
 
-Out of the box this is expected — see [Making the pipeline auto-fire](#-making-the-pipeline-auto-fire) below. With the default `GITHUB_TOKEN`, the release's `repository_dispatch` won't re-trigger the bump; the fallback `scripts/<name>/*` tag-push trigger (also from `GITHUB_TOKEN`) is likewise suppressed. Wire up `secrets.RELEASE_PAT` to enable full automation.
+The automated path rides `repository_dispatch`, which **is exempt** from GitHub's `GITHUB_TOKEN` anti-recursion rule — so it fires with the default token, no PAT needed. If the bump still didn't run, check: the release job only dispatches when a **new tag was created** (`if: steps.tag.outputs.tag_created == 'true'`) — if the version tag already existed, no dispatch is sent. Also confirm the dispatch `event_type` matches the bump workflow's `repository_dispatch.types`. (The `scripts/<name>/*` tag-push trigger is a separate fallback for **manually** pushed tags — a CI tag push made with `GITHUB_TOKEN` won't fire it, which is fine because the dispatch already covers the automated path.)
 
 ### Problem: Tag already exists
 
@@ -571,19 +571,22 @@ sed -n 's/tag:\s*"[^"]*"/tag:      "test"/p' Formula/foo.rb
 # Should show the tag line with replacement
 ```
 
-## ⚠️ Making the pipeline auto-fire
+## How the release → bump handoff fires
 
-Out of the box, the release → formula-bump handoff **does not auto-trigger**. This is intentional, not a bug.
+The release and bump are **separate** workflows, so the handoff crosses a workflow boundary — which runs into GitHub's anti-recursion rule:
 
-The workflows use the default `secrets.GITHUB_TOKEN`. GitHub deliberately suppresses new workflow runs from events created with that token — both tag pushes and `repository_dispatch` — as an **anti-recursion** safeguard (otherwise a workflow could trigger itself forever). So when the release workflow tags `scripts/foo/0.1.1` and fires a `foo-bump` dispatch, neither event wakes up `script-foo-formula-bump.yml`.
+> Events created with the default `GITHUB_TOKEN` do **not** start new workflow runs — **except** `workflow_dispatch` and `repository_dispatch`, which always do.
 
-To enable full end-to-end automation:
+That exception is the whole design:
 
-1. Create a **repo-scoped Personal Access Token** (PAT) with `contents` + `pull-requests` write.
-2. Store it as `secrets.RELEASE_PAT`.
-3. In the release and bump workflows, swap the token at the commented swap points — each file already carries a `# token: ${{ secrets.RELEASE_PAT }}` line next to the active `token: ${{ secrets.GITHUB_TOKEN }}`.
+- **Primary path — `repository_dispatch` (works with `GITHUB_TOKEN`):** the release job sends a `foo-bump` / `bar-bump` dispatch. Because dispatch is exempt, it wakes `script-<name>-formula-bump.yml` with the default token — **no PAT required**.
+- **Fallback path — `push: tags:` (needs a human):** the bump workflow also triggers on a pushed `scripts/<name>/*` tag. A tag pushed by CI *with `GITHUB_TOKEN`* will **not** fire this (recursion rule), so in the automated flow only the dispatch fires and the bump runs **exactly once**. This trigger exists for the case where someone pushes a release tag **by hand**.
 
-Until then you can still drive the pipeline manually: run a release from the Actions tab, or run the matching formula-bump workflow via its `workflow_dispatch`.
+You can also drive either workflow manually from the Actions tab via its `workflow_dispatch`.
+
+### When you'd still want a PAT
+
+Only if you need an event this pipeline creates to itself trigger *more* automation — e.g. you want a CI-pushed tag to trigger workflows, or the **formula-bump PR** this pipeline opens to trigger other workflows (a PR opened with `GITHUB_TOKEN` won't, as that path *is* subject to the recursion rule). Then create a repo-scoped PAT, store it as `secrets.RELEASE_PAT`, and swap it in at the commented `# token: ${{ secrets.RELEASE_PAT }}` points. Not needed for the core release → bump → PR flow.
 
 ## 📚 Learning Resources
 

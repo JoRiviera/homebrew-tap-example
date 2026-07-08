@@ -29,14 +29,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          # GitHub suppresses workflow runs triggered by events created with the
-          # default GITHUB_TOKEN (anti-recursion). This bump is reached via the
-          # release workflow's repository_dispatch, which for the same reason
-          # won't auto-fire when that dispatch is sent with GITHUB_TOKEN — the
-          # tag-push fallback covers that. To make the dispatch auto-fire,
-          # replace with a repo-scoped PAT stored as secrets.RELEASE_PAT.
+          # This bump is reached via the release workflow's repository_dispatch,
+          # which is EXEMPT from the GITHUB_TOKEN anti-recursion rule (dispatch
+          # events always create runs) — so it fires with the default token, no
+          # PAT needed.
           token: ${{ secrets.GITHUB_TOKEN }}
-          # token: ${{ secrets.RELEASE_PAT }}
 
       - name: Resolve version info (bar)
         id: info
@@ -100,8 +97,9 @@ jobs:
           revision: ${{ steps.info.outputs.commit }}
           script_name: ${{ steps.info.outputs.script_name }}
           event_name: ${{ github.event_name }}
-          # See checkout note: with GITHUB_TOKEN the PR is created but its own
-          # events are suppressed. Swap to secrets.RELEASE_PAT if downstream
-          # automation must react to this PR.
+          # A PR opened with GITHUB_TOKEN will NOT trigger further workflows (e.g.
+          # anything on pull_request) — that IS subject to the anti-recursion rule.
+          # Swap to secrets.RELEASE_PAT only if downstream automation must react to
+          # this PR.
           token: ${{ secrets.GITHUB_TOKEN }}
           # token: ${{ secrets.RELEASE_PAT }}

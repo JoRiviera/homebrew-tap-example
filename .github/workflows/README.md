@@ -221,7 +221,7 @@ There is no shared bump workflow to edit — each script's tag glob and dispatch
 ### Token Usage
 - Uses the default `${{ secrets.GITHUB_TOKEN }}`
 - No hardcoded secrets
-- **Caveat:** GitHub deliberately does not let events created with `GITHUB_TOKEN` (tag push or `repository_dispatch`) trigger new workflow runs (anti-recursion). Out of the box the downstream bump won't auto-fire. To enable full end-to-end automation, store a repo-scoped PAT as `secrets.RELEASE_PAT` and swap the token at the commented `# token: ${{ secrets.RELEASE_PAT }}` points in the release and bump workflows. See the main README's "Making the pipeline auto-fire" section.
+- **Anti-recursion rule:** GitHub does not let events created with `GITHUB_TOKEN` start new workflow runs — **except `workflow_dispatch` and `repository_dispatch`, which always do**. The release → bump handoff rides `repository_dispatch`, so it auto-fires with the default token, no PAT needed. A CI **tag push** (also `GITHUB_TOKEN`) does *not* trigger the bump's `push: tags:` fallback — that fallback is only for manually pushed tags. You'd add a `secrets.RELEASE_PAT` (swap points are commented in the workflows) only to make a CI-pushed tag, or the opened PR, trigger *further* workflows. See the main README's "How the release → bump handoff fires" section.
 
 ### Validation
 - Input validation
