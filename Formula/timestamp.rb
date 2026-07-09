@@ -4,7 +4,7 @@ class Timestamp < Formula
   url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
       tag:      "scripts/timestamp/0.1.1",
-      revision: "0000000000000000000000000000000000000000"
+      revision: "86f363fc0951876bd3a2ecb54da719d4d024d4d5"
   version "0.1.1"
 
   def install

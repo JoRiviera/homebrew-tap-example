@@ -4,7 +4,7 @@ class Foo < Formula
   url "https://github.com/JoRiviera/homebrew-tap-example.git",
       using:    :git,
       tag:      "scripts/foo/0.1.0",
-      revision: "0000000000000000000000000000000000000000"
+      revision: "86f363fc0951876bd3a2ecb54da719d4d024d4d5"
   version "0.1.0"
 
   def install
